@@ -18,7 +18,21 @@ class DockyardApp extends StatelessWidget {
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
       themeMode: ThemeMode.system,
+      scrollBehavior: const _DockyardScrollBehavior(),
       home: const AppShell(),
     );
   }
+}
+
+/// Hides the automatic desktop scrollbars across the app. Scroll views still
+/// work with the mouse wheel and trackpad; only the indicator is removed.
+class _DockyardScrollBehavior extends MaterialScrollBehavior {
+  const _DockyardScrollBehavior();
+
+  @override
+  Widget buildScrollbar(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) => child;
 }

@@ -137,16 +137,19 @@ class _ContainerSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final sorted = [...containers]
       ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
 
     return SizedBox(
       width: 360,
       child: InputDecorator(
-        decoration: const InputDecoration(
+        decoration: InputDecoration(
           labelText: 'Container',
-          prefixIcon: Icon(Icons.inventory_2_outlined, size: 20),
+          prefixIcon: const Icon(Icons.inventory_2_outlined, size: 20),
           isDense: true,
+          filled: true,
+          fillColor: scheme.surfaceContainerLow,
         ),
         child: DropdownButtonHideUnderline(
           child: DropdownButton<String>(
