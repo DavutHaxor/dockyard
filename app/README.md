@@ -4,11 +4,11 @@ Flutter desktop client for the Dockyard daemon. Linux is the first target; web
 and mobile can be added later with
 `fvm flutter create --platforms=web,android,ios,macos,windows .`.
 
-The UI uses Material 3 and a permanent left navigation rail with four sections:
-**Overview**, **Containers**, **Metrics**, and **Settings**. There is no login
-screen: the server URL and admin token live in Settings, and the client signs in
-in the background, retries expired sessions once, and reconnects the WebSocket
-with exponential backoff.
+The UI uses Material 3 and a permanent left navigation rail with five sections:
+**Overview**, **Containers**, **Logs**, **Metrics**, and **Settings**. There is
+no login screen: the server URL and admin token live in Settings, and the
+client signs in in the background, retries expired sessions once, and reconnects
+the WebSocket with exponential backoff.
 
 ## Running
 
@@ -35,12 +35,15 @@ save. The Overview page links to Settings until a token is configured.
   preview. It shows a setup prompt when no token is configured.
 - **Containers**: search and filter the daemon's container list; start, stop,
   and restart containers with inline progress and error feedback.
+- **Logs**: pick a container, read recent stdout/stderr, and follow live output
+  for running containers. The terminal-style viewer auto-scrolls and can be
+  cleared or reloaded.
 - **Metrics**: 60+ sample CPU, memory, and disk trend charts plus system details
   such as load average, uptime, and filesystem usage.
 - **Settings**: server URL and admin token form with validation, a live
   connection status card, test-connection action, and token clearing.
-- Data arrives over `GET /api/v1/ws`; REST is used for the initial/refresh
-  snapshot and container actions.
+- Data arrives over `GET /api/v1/ws`; REST is used for snapshots, container
+  actions, and log streams.
 
 The admin token is currently stored in local `shared_preferences` and obscured
 in the form. Moving it to the OS keyring is tracked as a follow-up; use a
@@ -64,6 +67,7 @@ lib/
 │   ├── shell/presentation/      left NavigationRail and page host
 │   ├── overview/presentation/   dashboard and setup prompt
 │   ├── containers/presentation/ list, search, filters, actions
+│   ├── logs/presentation/       container selector and live log terminal
 │   ├── metrics/presentation/    trend charts and system details
 │   └── settings/presentation/   connection form and live status
 └── shared/widgets/              reusable presentation widgets

@@ -5,11 +5,12 @@ import '../../../core/state/live_controller.dart';
 import '../../../core/state/navigation.dart';
 import '../../../shared/widgets/status_pill.dart';
 import '../../containers/presentation/containers_page.dart';
+import '../../logs/presentation/logs_page.dart';
 import '../../metrics/presentation/metrics_page.dart';
 import '../../overview/presentation/overview_page.dart';
 import '../../settings/presentation/settings_page.dart';
 
-/// Desktop shell: a permanent navigation rail on the left with the four
+/// Desktop shell: a permanent navigation rail on the left with the five
 /// sections of the app. There is deliberately no login route; connection
 /// details live on the Settings page.
 class AppShell extends ConsumerWidget {
@@ -18,6 +19,7 @@ class AppShell extends ConsumerWidget {
   static const _pages = <Widget>[
     OverviewPage(),
     ContainersPage(),
+    LogsPage(),
     MetricsPage(),
     SettingsPage(),
   ];
@@ -64,6 +66,11 @@ class AppShell extends ConsumerWidget {
                       icon: Icon(Icons.inventory_2_outlined),
                       selectedIcon: Icon(Icons.inventory_2_rounded),
                       label: Text('Containers'),
+                    ),
+                    NavigationRailDestination(
+                      icon: Icon(Icons.terminal_outlined),
+                      selectedIcon: Icon(Icons.terminal_rounded),
+                      label: Text('Logs'),
                     ),
                     NavigationRailDestination(
                       icon: Icon(Icons.insights_outlined),

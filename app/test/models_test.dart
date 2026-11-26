@@ -1,4 +1,5 @@
 import 'package:dockyard/core/models/container.dart';
+import 'package:dockyard/core/models/container_log_line.dart';
 import 'package:dockyard/core/models/metrics_sample.dart';
 import 'package:dockyard/core/state/live_state.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -42,6 +43,32 @@ void main() {
       expect(ContainerAction.start.label, 'Start');
       expect(ContainerAction.stop.wireName, 'stop');
       expect(ContainerAction.restart.label, 'Restart');
+    });
+  });
+
+  group('ContainerLogLine', () {
+    test('parses timestamped stderr lines', () {
+      final line = ContainerLogLine.fromJson({
+        'stream': 'stderr',
+        'timestamp': '2026-10-31T12:00:00.123Z',
+        'message': 'boom',
+      });
+
+      expect(line.isStderr, isTrue);
+      expect(line.message, 'boom');
+      expect(line.time, DateTime.utc(2026, 10, 31, 12, 0, 0, 123));
+    });
+
+    test('treats empty timestamps as absent', () {
+      final line = ContainerLogLine.fromJson({
+        'stream': 'stdout',
+        'timestamp': '',
+        'message': 'hello',
+      });
+
+      expect(line.timestamp, isNull);
+      expect(line.time, isNull);
+      expect(line.isStderr, isFalse);
     });
   });
 

@@ -10,6 +10,7 @@ class ContainerTile extends StatelessWidget {
     required this.onStart,
     required this.onStop,
     required this.onRestart,
+    required this.onLogs,
   });
 
   final DockerContainer container;
@@ -17,6 +18,7 @@ class ContainerTile extends StatelessWidget {
   final VoidCallback onStart;
   final VoidCallback onStop;
   final VoidCallback onRestart;
+  final VoidCallback onLogs;
 
   @override
   Widget build(BuildContext context) {
@@ -118,6 +120,12 @@ class ContainerTile extends StatelessWidget {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  IconButton(
+                    tooltip: 'Logs',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: onLogs,
+                    icon: const Icon(Icons.terminal_rounded, size: 20),
+                  ),
                   if (container.canStart)
                     IconButton.filledTonal(
                       tooltip: 'Start',

@@ -64,6 +64,10 @@ dockyard.example.com {
 Caddy proxies WebSocket upgrades automatically. The daemon deliberately has no
 TLS listener of its own.
 
+Live container logs use a streaming HTTP response. Caddy forwards it without
+buffering; with Nginx, set `proxy_buffering off;` on the Dockyard location so
+log lines arrive immediately.
+
 ### Rootless Docker
 
 With rootless Docker the socket lives in the user's runtime directory and has

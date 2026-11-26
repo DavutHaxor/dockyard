@@ -21,6 +21,10 @@ On first launch, open **Settings** in the left rail and enter the daemon URL
 connection** or **Save settings**. The session and live WebSocket connection
 run in the background.
 
+Use **Containers → Logs** on any container, or open the **Logs** section and
+pick a container there. Running containers stream new output; stopped
+containers show a snapshot.
+
 The admin token is stored in the desktop app's local preferences. Use a
 dedicated strong token and keep the daemon on a trusted network or behind TLS.
 
@@ -34,6 +38,7 @@ dedicated strong token and keep the daemon on a trusted network or behind TLS.
 | `POST` | `/api/v1/containers/{id}/start` | Start a container |
 | `POST` | `/api/v1/containers/{id}/stop` | Stop a container |
 | `POST` | `/api/v1/containers/{id}/restart` | Restart a container |
+| `GET` | `/api/v1/containers/{id}/logs` | Tail or follow container output (NDJSON) |
 | `GET` | `/api/v1/metrics` | Latest metric sample |
 | `GET` | `/api/v1/metrics/history` | In-memory metric window |
 | `GET` | `/api/v1/ws` | Live metrics + container updates |

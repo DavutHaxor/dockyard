@@ -28,6 +28,10 @@ type fakeEngine struct {
 	listErr    error
 	actionErr  error
 	actions    []string
+	logStream  string
+	logsErr    error
+	logID      string
+	logOptions docker.LogOptions
 }
 
 func (f *fakeEngine) List(context.Context) ([]docker.Container, error) {
@@ -47,6 +51,15 @@ func (f *fakeEngine) Stop(_ context.Context, id string) error {
 func (f *fakeEngine) Restart(_ context.Context, id string) error {
 	f.actions = append(f.actions, "restart:"+id)
 	return f.actionErr
+}
+
+func (f *fakeEngine) Logs(_ context.Context, id string, options docker.LogOptions) (io.ReadCloser, error) {
+	f.logID = id
+	f.logOptions = options
+	if f.logsErr != nil {
+		return nil, f.logsErr
+	}
+	return io.NopCloser(strings.NewReader(f.logStream)), nil
 }
 
 func (f *fakeEngine) Ping(context.Context) error { return nil }
@@ -242,6 +255,100 @@ func TestInvalidContainerID(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400", resp.StatusCode)
+	}
+}
+
+func TestContainerLogs(t *testing.T) {
+	engine := &fakeEngine{
+		logStream: "2026-10-31T12:00:00Z hello\n2026-10-31T12:00:01Z world\n",
+	}
+	server, _ := newTestServer(t, engine)
+	token := login(t, server)
+
+	resp := request(t, http.MethodGet, server.URL+"/api/v1/containers/web/logs?tail=12", token)
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+	if got := resp.Header.Get("Content-Type"); !strings.HasPrefix(got, "application/x-ndjson") {
+		t.Errorf("content type = %q", got)
+	}
+
+	lines := decodeLogLines(t, resp.Body)
+	if len(lines) != 2 {
+		t.Fatalf("lines = %+v", lines)
+	}
+	if lines[0].Timestamp != "2026-10-31T12:00:00Z" || lines[0].Message != "hello" {
+		t.Errorf("first line = %+v", lines[0])
+	}
+	if lines[1].Message != "world" {
+		t.Errorf("second line = %+v", lines[1])
+	}
+	if engine.logID != "web" || engine.logOptions.Tail != 12 || engine.logOptions.Follow {
+		t.Errorf("log request = id %q, options %+v", engine.logID, engine.logOptions)
+	}
+}
+
+func TestContainerLogsFollow(t *testing.T) {
+	engine := &fakeEngine{logStream: "2026-10-31T12:00:00Z ready\n"}
+	server, _ := newTestServer(t, engine)
+	token := login(t, server)
+
+	resp := request(t, http.MethodGet, server.URL+"/api/v1/containers/web/logs?follow=true", token)
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+	lines := decodeLogLines(t, resp.Body)
+	if len(lines) != 1 || lines[0].Message != "ready" {
+		t.Fatalf("lines = %+v", lines)
+	}
+	if !engine.logOptions.Follow || engine.logOptions.Tail != defaultLogTail {
+		t.Errorf("log options = %+v", engine.logOptions)
+	}
+}
+
+func TestContainerLogsValidationAndErrors(t *testing.T) {
+	tests := []struct {
+		name       string
+		target     string
+		engineErr  error
+		wantStatus int
+	}{
+		{"bad tail", "/api/v1/containers/web/logs?tail=0", nil, http.StatusBadRequest},
+		{"tail too large", "/api/v1/containers/web/logs?tail=5001", nil, http.StatusBadRequest},
+		{"bad follow", "/api/v1/containers/web/logs?follow=sometimes", nil, http.StatusBadRequest},
+		{"missing container", "/api/v1/containers/missing/logs", &docker.APIError{StatusCode: http.StatusNotFound, Message: "no such container"}, http.StatusNotFound},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			engine := &fakeEngine{logsErr: tt.engineErr}
+			server, _ := newTestServer(t, engine)
+			token := login(t, server)
+
+			resp := request(t, http.MethodGet, server.URL+tt.target, token)
+			defer resp.Body.Close()
+			if resp.StatusCode != tt.wantStatus {
+				t.Fatalf("status = %d, want %d", resp.StatusCode, tt.wantStatus)
+			}
+		})
+	}
+}
+
+func decodeLogLines(t *testing.T, body io.Reader) []docker.LogLine {
+	t.Helper()
+	decoder := json.NewDecoder(body)
+	var lines []docker.LogLine
+	for {
+		var line docker.LogLine
+		if err := decoder.Decode(&line); err != nil {
+			if errors.Is(err, io.EOF) {
+				return lines
+			}
+			t.Fatalf("decode log line: %v", err)
+		}
+		lines = append(lines, line)
 	}
 }
 

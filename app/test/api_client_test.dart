@@ -161,6 +161,56 @@ void main() {
     expect(actionPath, '/api/v1/containers/a%20b/start');
   });
 
+  test('streams container logs as newline-delimited JSON', () async {
+    final mock = MockClient.streaming((request, _) async {
+      if (request.url.path == '/api/v1/auth/login') {
+        return http.StreamedResponse(
+          Stream.value(
+            utf8.encode(
+              jsonEncode({
+                'token': 'jwt-logs',
+                'expires_at': DateTime.now()
+                    .toUtc()
+                    .add(const Duration(hours: 1))
+                    .toIso8601String(),
+              }),
+            ),
+          ),
+          200,
+        );
+      }
+
+      expect(request.url.path, '/api/v1/containers/web/logs');
+      expect(request.url.queryParameters, {'tail': '25', 'follow': 'true'});
+      expect(request.headers['Authorization'], 'Bearer jwt-logs');
+      return http.StreamedResponse(
+        Stream.value(
+          utf8.encode(
+            '{"stream":"stdout","timestamp":"2026-10-31T12:00:00Z","message":"hello"}\n'
+            '{"stream":"stderr","message":"oops"}\n',
+          ),
+        ),
+        200,
+        headers: {'content-type': 'application/x-ndjson'},
+      );
+    });
+
+    final api = ApiClient(
+      settings: _settings(),
+      httpClient: mock,
+      streamingClient: mock,
+    );
+    addTearDown(api.close);
+
+    final lines = await api.streamLogs('web', tail: 25).toList();
+
+    expect(lines, hasLength(2));
+    expect(lines.first.message, 'hello');
+    expect(lines.first.isStderr, isFalse);
+    expect(lines.last.message, 'oops');
+    expect(lines.last.isStderr, isTrue);
+  });
+
   test('builds WebSocket URIs for http and https with path prefixes', () {
     final httpApi = ApiClient(
       settings: _settings(url: 'http://daemon.test:8080/dockyard/'),

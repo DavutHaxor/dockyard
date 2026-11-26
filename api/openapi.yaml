@@ -146,6 +146,50 @@ paths:
         '504':
           $ref: '#/components/responses/DockerTimeout'
 
+  /api/v1/containers/{id}/logs:
+    get:
+      tags: [Containers]
+      summary: Read container logs
+      description: |
+        Returns newline-delimited JSON log lines. With `follow=true` the
+        connection stays open and new output is sent as it arrives. The stream
+        closes when the container stops or the client disconnects.
+      parameters:
+        - $ref: '#/components/parameters/ContainerID'
+        - name: tail
+          in: query
+          required: false
+          description: Number of historical lines to include.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 5000
+            default: 200
+        - name: follow
+          in: query
+          required: false
+          description: Keep the stream open for new output.
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: Newline-delimited log lines.
+          content:
+            application/x-ndjson:
+              schema:
+                $ref: '#/components/schemas/LogLine'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/ContainerNotFound'
+        '502':
+          $ref: '#/components/responses/DockerUnavailable'
+        '504':
+          $ref: '#/components/responses/DockerTimeout'
+
   /api/v1/metrics:
     get:
       tags: [Metrics]
@@ -370,6 +414,20 @@ components:
         type:
           type: string
           examples: [tcp, udp]
+
+    LogLine:
+      type: object
+      required: [stream, message]
+      properties:
+        stream:
+          type: string
+          enum: [stdout, stderr]
+        timestamp:
+          type: string
+          format: date-time
+          description: Docker's timestamp prefix, when present.
+        message:
+          type: string
 
     MetricsHistory:
       type: object

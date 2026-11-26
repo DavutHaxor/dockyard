@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import '../config/settings.dart';
 import '../models/container.dart';
+import '../models/container_log_line.dart';
 import '../models/metrics_sample.dart';
 import 'api_exception.dart';
 
@@ -16,12 +17,14 @@ class ApiClient {
   ApiClient({
     required this.settings,
     http.Client? httpClient,
+    this.streamingClient,
     this.timeout = const Duration(seconds: 15),
   }) : _http = httpClient ?? http.Client();
 
   final DockyardSettings settings;
   final Duration timeout;
   final http.Client _http;
+  final http.Client? streamingClient;
 
   String? _sessionToken;
   DateTime? _sessionExpiresAt;
@@ -120,6 +123,59 @@ class ApiClient {
     _ensureSuccess(response);
   }
 
+  /// Streams container output as newline-delimited JSON. The stream closes when
+  /// the daemon closes it; callers can cancel their subscription to stop early.
+  Stream<ContainerLogLine> streamLogs(
+    String id, {
+    int tail = 300,
+    bool follow = true,
+  }) async* {
+    final uri = _uri(
+      '/api/v1/containers/${Uri.encodeComponent(id)}/logs',
+      query: {'tail': '$tail', 'follow': '$follow'},
+    );
+    final client = streamingClient ?? http.Client();
+    final ownsClient = streamingClient == null;
+
+    try {
+      var token = await sessionToken();
+      var response = await _sendLogRequest(client, uri, token);
+      if (response.statusCode == 401) {
+        await response.stream.drain<void>();
+        _clearSession();
+        token = await sessionToken();
+        response = await _sendLogRequest(client, uri, token);
+      }
+      if (response.statusCode != 200) {
+        final body = await response.stream.bytesToString();
+        throw _errorFromBody(response.statusCode, body);
+      }
+
+      final lines = response.stream
+          .transform(utf8.decoder)
+          .transform(const LineSplitter());
+      await for (final line in lines) {
+        if (line.trim().isEmpty) continue;
+        try {
+          final decoded = jsonDecode(line);
+          if (decoded is Map<String, dynamic>) {
+            yield ContainerLogLine.fromJson(decoded);
+          }
+        } on FormatException {
+          // Ignore a malformed frame and keep following the stream.
+        }
+      }
+    } on ApiException {
+      rethrow;
+    } on http.ClientException catch (error) {
+      throw ApiException('Could not reach the daemon: ${error.message}');
+    } on Exception catch (error) {
+      throw ApiException('Log stream failed: $error');
+    } finally {
+      if (ownsClient) client.close();
+    }
+  }
+
   /// WebSocket URL with the session token as a query parameter. The daemon
   /// accepts this form because browser clients cannot set upgrade headers.
   Uri webSocketUri(String token) {
@@ -169,6 +225,23 @@ class ApiClient {
     }
   }
 
+  Future<http.StreamedResponse> _sendLogRequest(
+    http.Client client,
+    Uri uri,
+    String token,
+  ) async {
+    final request = http.Request('GET', uri)
+      ..headers.addAll({
+        'Accept': 'application/x-ndjson',
+        'Authorization': 'Bearer $token',
+      });
+    try {
+      return await client.send(request).timeout(timeout);
+    } on TimeoutException {
+      throw const ApiException('The daemon did not respond in time.');
+    }
+  }
+
   void _clearSession() {
     _sessionToken = null;
     _sessionExpiresAt = null;
@@ -211,11 +284,14 @@ class ApiClient {
     );
   }
 
-  ApiException _errorFrom(http.Response response) {
+  ApiException _errorFrom(http.Response response) =>
+      _errorFromBody(response.statusCode, utf8.decode(response.bodyBytes));
+
+  ApiException _errorFromBody(int statusCode, String body) {
     String? message;
     String? code;
     try {
-      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      final decoded = jsonDecode(body);
       if (decoded is Map<String, dynamic>) {
         final error = decoded['error'];
         if (error is Map<String, dynamic>) {
@@ -227,8 +303,8 @@ class ApiClient {
       // Keep the generic message.
     }
     return ApiException(
-      message ?? 'Request failed (HTTP ${response.statusCode}).',
-      statusCode: response.statusCode,
+      message ?? 'Request failed (HTTP $statusCode).',
+      statusCode: statusCode,
       code: code,
     );
   }

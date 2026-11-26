@@ -6,7 +6,9 @@
 package docker
 
 import (
+	"bufio"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +16,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -39,12 +42,28 @@ type Port struct {
 	Type        string `json:"type"`
 }
 
+// LogOptions controls which part of a container's output is requested.
+type LogOptions struct {
+	// Tail is the number of lines to include before following.
+	Tail int
+	// Follow keeps the stream open for new output.
+	Follow bool
+}
+
+// LogLine is one decoded line of container output.
+type LogLine struct {
+	Stream    string `json:"stream"`
+	Timestamp string `json:"timestamp,omitempty"`
+	Message   string `json:"message"`
+}
+
 // Engine is the container control surface used by the API and the watcher.
 type Engine interface {
 	List(ctx context.Context) ([]Container, error)
 	Start(ctx context.Context, id string) error
 	Stop(ctx context.Context, id string) error
 	Restart(ctx context.Context, id string) error
+	Logs(ctx context.Context, id string, options LogOptions) (io.ReadCloser, error)
 	Ping(ctx context.Context) error
 }
 
@@ -90,13 +109,13 @@ func New(host string) (*Client, error) {
 			MaxIdleConns:    4,
 			IdleConnTimeout: 90 * time.Second,
 		}
-		return newClient("http://docker", &http.Client{Transport: transport, Timeout: 30 * time.Second}), nil
+		return newClient("http://docker", &http.Client{Transport: transport}), nil
 
 	case strings.HasPrefix(host, "tcp://"):
-		return newClient("http://"+strings.TrimPrefix(host, "tcp://"), &http.Client{Timeout: 30 * time.Second}), nil
+		return newClient("http://"+strings.TrimPrefix(host, "tcp://"), &http.Client{}), nil
 
 	case strings.HasPrefix(host, "http://"), strings.HasPrefix(host, "https://"):
-		return newClient(strings.TrimRight(host, "/"), &http.Client{Timeout: 30 * time.Second}), nil
+		return newClient(strings.TrimRight(host, "/"), &http.Client{}), nil
 
 	default:
 		return nil, fmt.Errorf("docker: unsupported host %q", host)
@@ -144,6 +163,39 @@ func (c *Client) Stop(ctx context.Context, id string) error {
 // Restart restarts a container.
 func (c *Client) Restart(ctx context.Context, id string) error {
 	return c.action(ctx, id, "restart")
+}
+
+// Logs opens the container's stdout/stderr stream. The caller must close the
+// returned reader.
+func (c *Client) Logs(ctx context.Context, id string, options LogOptions) (io.ReadCloser, error) {
+	if strings.TrimSpace(id) == "" {
+		return nil, errors.New("docker: container id is required")
+	}
+	tail := options.Tail
+	if tail <= 0 {
+		tail = 200
+	}
+
+	query := url.Values{
+		"stdout":     {"1"},
+		"stderr":     {"1"},
+		"timestamps": {"1"},
+		"tail":       {strconv.Itoa(tail)},
+		"follow":     {"0"},
+	}
+	if options.Follow {
+		query.Set("follow", "1")
+	}
+
+	resp, err := c.do(ctx, http.MethodGet, "/containers/"+url.PathEscape(id)+"/logs?"+query.Encode())
+	if err != nil {
+		return nil, err
+	}
+	if err := check(resp); err != nil {
+		_ = resp.Body.Close()
+		return nil, err
+	}
+	return resp.Body, nil
 }
 
 // Ping checks that the Docker daemon is reachable.
@@ -248,4 +300,135 @@ func (c apiContainer) container() Container {
 		Created: c.Created,
 		Ports:   ports,
 	}
+}
+
+const maxLogFrame = 16 << 20
+
+// LogReader decodes Docker's log stream. Containers with a TTY send raw text;
+// the rest use the multiplexed stdout/stderr framing. Both are handled.
+type LogReader struct {
+	reader  *bufio.Reader
+	mux     bool
+	checked bool
+	pending string
+	stream  string
+	eof     bool
+}
+
+// NewLogReader wraps a Docker log stream.
+func NewLogReader(r io.Reader) *LogReader {
+	return &LogReader{reader: bufio.NewReader(r)}
+}
+
+// Next returns the next line. It returns io.EOF when the stream is exhausted.
+func (l *LogReader) Next() (LogLine, error) {
+	for {
+		if index := strings.IndexByte(l.pending, '\n'); index >= 0 {
+			line := strings.TrimSuffix(l.pending[:index], "\r")
+			l.pending = l.pending[index+1:]
+			stream := l.stream
+			if l.pending == "" {
+				l.stream = ""
+			}
+			return parseLogLine(line, stream), nil
+		}
+
+		if l.eof {
+			if l.pending == "" {
+				return LogLine{}, io.EOF
+			}
+			line := strings.TrimSuffix(l.pending, "\r")
+			l.pending = ""
+			return parseLogLine(line, l.stream), nil
+		}
+
+		chunk, stream, err := l.readChunk()
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				l.eof = true
+				continue
+			}
+			return LogLine{}, err
+		}
+		if l.pending == "" {
+			l.stream = stream
+		}
+		l.pending += chunk
+	}
+}
+
+func (l *LogReader) readChunk() (string, string, error) {
+	if !l.checked {
+		l.checked = true
+		first, err := l.reader.Peek(1)
+		if err != nil && !errors.Is(err, io.EOF) {
+			return "", "", err
+		}
+		// Timestamped TTY output starts with a digit, so it is detected without
+		// waiting for a full multiplexed header.
+		if len(first) == 0 || first[0] > 2 {
+			l.mux = false
+		} else {
+			header, err := l.reader.Peek(8)
+			if err != nil && !errors.Is(err, io.EOF) {
+				return "", "", err
+			}
+			l.mux = len(header) == 8 && validLogHeader(header)
+		}
+	}
+
+	if !l.mux {
+		line, err := l.reader.ReadString('\n')
+		if err != nil {
+			if errors.Is(err, io.EOF) && line != "" {
+				return line, "stdout", nil
+			}
+			return "", "", err
+		}
+		return line, "stdout", nil
+	}
+
+	header := make([]byte, 8)
+	if _, err := io.ReadFull(l.reader, header); err != nil {
+		return "", "", err
+	}
+	if !validLogHeader(header) {
+		return "", "", errors.New("docker: invalid log frame")
+	}
+	size := binary.BigEndian.Uint32(header[4:])
+	if size > maxLogFrame {
+		return "", "", errors.New("docker: log frame too large")
+	}
+	payload := make([]byte, size)
+	if _, err := io.ReadFull(l.reader, payload); err != nil {
+		return "", "", err
+	}
+
+	stream := "stdout"
+	if header[0] == 2 {
+		stream = "stderr"
+	}
+	return string(payload), stream, nil
+}
+
+func validLogHeader(header []byte) bool {
+	if len(header) < 8 || header[0] > 2 {
+		return false
+	}
+	if header[1] != 0 || header[2] != 0 || header[3] != 0 {
+		return false
+	}
+	return binary.BigEndian.Uint32(header[4:]) <= maxLogFrame
+}
+
+func parseLogLine(line, stream string) LogLine {
+	timestamp := ""
+	if index := strings.IndexByte(line, ' '); index > 0 {
+		candidate := line[:index]
+		if _, err := time.Parse(time.RFC3339Nano, candidate); err == nil {
+			timestamp = candidate
+			line = line[index+1:]
+		}
+	}
+	return LogLine{Stream: stream, Timestamp: timestamp, Message: line}
 }

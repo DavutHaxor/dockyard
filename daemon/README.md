@@ -38,6 +38,7 @@ container routes answer `502` until the socket comes back.
 - `POST /api/v1/auth/login` — admin token → JWT
 - `GET /api/v1/containers`
 - `POST /api/v1/containers/{id}/start|stop|restart`
+- `GET /api/v1/containers/{id}/logs` — tail or follow stdout/stderr as NDJSON
 - `GET /api/v1/metrics`, `GET /api/v1/metrics/history`
 - `GET /api/v1/ws` — `snapshot`, `metrics`, `containers` events
 
@@ -54,6 +55,9 @@ The full contract lives in [`../api/`](../api/).
 - **Container watcher, not request polling.** `internal/store` holds the metric
   window, while `cmd/dockyardd` polls Docker every few seconds and only
   broadcasts when the list changes.
+- **Logs stream over NDJSON.** `internal/docker` decodes Docker's multiplexed
+  stdout/stderr framing and TTY output. `follow=true` uses the request context,
+  so closing the client or the Logs page stops the Docker stream.
 - **Single admin, JWT sessions.** The long-lived admin token is never sent after
   login; the signing key is derived from it, so rotating the token invalidates
   all sessions and restarting the daemon does not.

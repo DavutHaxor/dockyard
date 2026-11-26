@@ -23,7 +23,7 @@ dockyard/
 │   │   │   ├── state/            # live WebSocket controller, navigation
 │   │   │   ├── theme/            # light and dark Material 3 themes
 │   │   │   └── utils/            # byte/percent/time formatters
-│   │   ├── features/             # shell, overview, containers, metrics, settings
+│   │   ├── features/             # shell, overview, containers, logs, metrics, settings
 │   │   └── shared/widgets/       # reusable widgets only
 │   ├── test/
 │   ├── integration_test/
@@ -74,7 +74,7 @@ dockyard/
   `app/lib/api/generated/`; Go DTOs live next to the handlers. Neither side is
   the source of truth, so neither drifts silently.
 - **Feature-first client, domain-first daemon.** Flutter features
-  (`overview`, `containers`, `metrics`, `settings`, `shell`) keep UI and
+  (`overview`, `containers`, `logs`, `metrics`, `settings`, `shell`) keep UI and
   feature state together. The Go daemon is split by domain (`docker`, `metrics`,
   `auth`) with the HTTP layer on top, instead of generic `handlers/`,
   `services/`, `models/` folders.
@@ -105,8 +105,8 @@ features/*/presentation  ->  core/state  ->  core/network  ->  api/generated
 ### Client UI architecture
 
 - The shell is a Material 3 `Scaffold` with a permanent left `NavigationRail`
-  (Overview, Containers, Metrics, Settings). It expands labels when the window
-  is at least 1080 px wide and shows icon labels otherwise.
+  (Overview, Containers, Logs, Metrics, Settings). It expands labels when the
+  window is at least 1080 px wide and shows icon labels otherwise.
 - There is intentionally no login route. `SettingsController` persists the
   server URL and admin token with `shared_preferences`; the API client trades
   the token for a short-lived JWT and retries once after a `401`.

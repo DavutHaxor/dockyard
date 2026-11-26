@@ -5,6 +5,7 @@ import '../../../core/config/settings_controller.dart';
 import '../../../core/models/container.dart';
 import '../../../core/state/live_controller.dart';
 import '../../../core/state/live_state.dart';
+import '../../../core/state/logs_controller.dart';
 import '../../../core/state/navigation.dart';
 import '../../../shared/widgets/connection_banner.dart';
 import '../../../shared/widgets/container_tile.dart';
@@ -119,6 +120,14 @@ class _ContainersPageState extends ConsumerState<ContainersPage> {
                             _performAction(container, ContainerAction.stop),
                         onRestart: () =>
                             _performAction(container, ContainerAction.restart),
+                        onLogs: () {
+                          ref
+                                  .read(selectedLogContainerProvider.notifier)
+                                  .state =
+                              container.id;
+                          ref.read(selectedSectionProvider.notifier).state =
+                              AppSection.logs;
+                        },
                       );
                     },
                   ),

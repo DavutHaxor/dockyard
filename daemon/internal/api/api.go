@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"regexp"
@@ -24,6 +25,8 @@ import (
 const (
 	dockerListTimeout = 15 * time.Second
 	dockerActTimeout  = 30 * time.Second
+	defaultLogTail    = 200
+	maxLogTail        = 5000
 	maxHistoryLimit   = 1000
 	maxLoginBody      = 4 << 10
 )
@@ -60,6 +63,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /api/v1/containers/{id}/start", s.authenticated(http.HandlerFunc(s.handleStart)))
 	mux.Handle("POST /api/v1/containers/{id}/stop", s.authenticated(http.HandlerFunc(s.handleStop)))
 	mux.Handle("POST /api/v1/containers/{id}/restart", s.authenticated(http.HandlerFunc(s.handleRestart)))
+	mux.Handle("GET /api/v1/containers/{id}/logs", s.authenticated(http.HandlerFunc(s.handleContainerLogs)))
 
 	mux.Handle("GET /api/v1/metrics", s.authenticated(http.HandlerFunc(s.handleMetrics)))
 	mux.Handle("GET /api/v1/metrics/history", s.authenticated(http.HandlerFunc(s.handleMetricsHistory)))
@@ -148,6 +152,72 @@ func (s *Server) containerAction(w http.ResponseWriter, r *http.Request, action 
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func (s *Server) handleContainerLogs(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if !containerRef.MatchString(id) {
+		writeError(w, http.StatusBadRequest, "invalid_container", "container id or name is not valid")
+		return
+	}
+
+	tail := defaultLogTail
+	if raw := r.URL.Query().Get("tail"); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || parsed < 1 || parsed > maxLogTail {
+			writeError(w, http.StatusBadRequest, "invalid_tail", fmt.Sprintf("tail must be between 1 and %d", maxLogTail))
+			return
+		}
+		tail = parsed
+	}
+
+	follow := false
+	if raw := r.URL.Query().Get("follow"); raw != "" {
+		parsed, err := strconv.ParseBool(raw)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_follow", "follow must be true or false")
+			return
+		}
+		follow = parsed
+	}
+
+	ctx := r.Context()
+	if !follow {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, dockerActTimeout)
+		defer cancel()
+	}
+
+	stream, err := s.engine.Logs(ctx, id, docker.LogOptions{Tail: tail, Follow: follow})
+	if err != nil {
+		s.writeDockerError(w, "read container logs", err)
+		return
+	}
+	defer stream.Close()
+
+	w.Header().Set("Content-Type", "application/x-ndjson; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+
+	encoder := json.NewEncoder(w)
+	controller := http.NewResponseController(w)
+	reader := docker.NewLogReader(stream)
+	for {
+		line, err := reader.Next()
+		if errors.Is(err, io.EOF) {
+			return
+		}
+		if err != nil {
+			s.logger.Warn("read container logs", "container", id, "error", err)
+			return
+		}
+		if err := encoder.Encode(line); err != nil {
+			return
+		}
+		if err := controller.Flush(); err != nil {
+			return
+		}
+	}
 }
 
 func (s *Server) handleMetrics(w http.ResponseWriter, _ *http.Request) {

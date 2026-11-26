@@ -4,7 +4,7 @@ A self-hosted homelab dashboard: a Go daemon runs on your server, and a Flutter
 app runs on your Linux desktop.
 
 - Live CPU, memory, disk, load, and uptime metrics
-- Container list with start, stop, and restart
+- Container list with start, stop, restart, and live logs
 - REST + WebSocket API protected by a token
 
 ## Requirements

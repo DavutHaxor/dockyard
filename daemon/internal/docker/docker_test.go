@@ -1,12 +1,16 @@
 package docker
 
 import (
+	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -108,6 +112,104 @@ func TestActions(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestLogsRequest(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/containers/web/logs" {
+			t.Errorf("path = %q", r.URL.Path)
+		}
+		query := r.URL.Query()
+		if query.Get("stdout") != "1" || query.Get("stderr") != "1" ||
+			query.Get("timestamps") != "1" || query.Get("tail") != "42" ||
+			query.Get("follow") != "1" {
+			t.Errorf("query = %v", query)
+		}
+		_, _ = w.Write([]byte("2026-10-31T12:00:00Z hello\n"))
+	}))
+	defer server.Close()
+
+	client := newClient(server.URL, server.Client())
+	body, err := client.Logs(context.Background(), "web", LogOptions{Tail: 42, Follow: true})
+	if err != nil {
+		t.Fatalf("Logs() error = %v", err)
+	}
+	defer body.Close()
+
+	data, err := io.ReadAll(body)
+	if err != nil {
+		t.Fatalf("read logs: %v", err)
+	}
+	if string(data) != "2026-10-31T12:00:00Z hello\n" {
+		t.Errorf("body = %q", data)
+	}
+}
+
+func TestLogReaderMultiplexed(t *testing.T) {
+	var stream bytes.Buffer
+	stream.Write(logFrame(1, "2026-10-31T12:00:00Z hello\n"))
+	stream.Write(logFrame(2, "2026-10-31T12:00:01Z oops\n"))
+	stream.Write(logFrame(1, "2026-10-31T12:00:02Z split "))
+	stream.Write(logFrame(1, "line\n"))
+
+	reader := NewLogReader(&stream)
+	var lines []LogLine
+	for {
+		line, err := reader.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatalf("Next() error = %v", err)
+		}
+		lines = append(lines, line)
+	}
+
+	if len(lines) != 3 {
+		t.Fatalf("lines = %+v", lines)
+	}
+	if lines[0].Stream != "stdout" || lines[0].Message != "hello" {
+		t.Errorf("first line = %+v", lines[0])
+	}
+	if lines[1].Stream != "stderr" || lines[1].Message != "oops" {
+		t.Errorf("second line = %+v", lines[1])
+	}
+	if lines[2].Message != "split line" {
+		t.Errorf("third line = %+v", lines[2])
+	}
+}
+
+func TestLogReaderRawTTY(t *testing.T) {
+	reader := NewLogReader(strings.NewReader(
+		"2026-10-31T12:00:00Z first\nwithout timestamp\n",
+	))
+
+	first, err := reader.Next()
+	if err != nil {
+		t.Fatalf("first Next() error = %v", err)
+	}
+	if first.Timestamp != "2026-10-31T12:00:00Z" || first.Message != "first" {
+		t.Errorf("first = %+v", first)
+	}
+
+	second, err := reader.Next()
+	if err != nil {
+		t.Fatalf("second Next() error = %v", err)
+	}
+	if second.Timestamp != "" || second.Message != "without timestamp" {
+		t.Errorf("second = %+v", second)
+	}
+
+	if _, err := reader.Next(); !errors.Is(err, io.EOF) {
+		t.Errorf("final Next() error = %v, want EOF", err)
+	}
+}
+
+func logFrame(stream byte, payload string) []byte {
+	header := make([]byte, 8)
+	header[0] = stream
+	binary.BigEndian.PutUint32(header[4:], uint32(len(payload)))
+	return append(header, payload...)
 }
 
 func TestActionNotFound(t *testing.T) {

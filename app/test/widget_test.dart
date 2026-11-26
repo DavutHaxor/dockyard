@@ -32,9 +32,10 @@ void main() {
 
     final rail = tester.widget<NavigationRail>(find.byType(NavigationRail));
     expect(rail.selectedIndex, 0);
-    expect(rail.destinations, hasLength(4));
+    expect(rail.destinations, hasLength(5));
     expect(_railLabel('Overview'), findsOneWidget);
     expect(_railLabel('Containers'), findsOneWidget);
+    expect(_railLabel('Logs'), findsOneWidget);
     expect(_railLabel('Metrics'), findsOneWidget);
     expect(_railLabel('Settings'), findsOneWidget);
 
@@ -51,7 +52,7 @@ void main() {
 
     expect(
       tester.widget<NavigationRail>(find.byType(NavigationRail)).selectedIndex,
-      3,
+      4,
     );
     expect(find.text('Daemon connection'), findsOneWidget);
     expect(find.text('Server URL'), findsOneWidget);
@@ -95,6 +96,10 @@ void main() {
     expect(find.text('No metrics yet'), findsOneWidget);
 
     await tester.tap(_railLabel('Containers'));
+    await tester.pumpAndSettle();
+    expect(find.text('No daemon configured'), findsOneWidget);
+
+    await tester.tap(_railLabel('Logs'));
     await tester.pumpAndSettle();
     expect(find.text('No daemon configured'), findsOneWidget);
   });
