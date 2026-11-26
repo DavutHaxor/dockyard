@@ -316,73 +316,125 @@ class _DetailsCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final oldest = live.history.isEmpty ? null : live.history.first.timestamp;
 
-    return Card(
-      margin: EdgeInsets.zero,
-      elevation: 0,
-      color: scheme.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.55)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Wrap(
-          spacing: 32,
-          runSpacing: 20,
-          children: [
-            _Detail(label: 'Uptime', value: formatUptime(sample.uptimeSeconds)),
-            _Detail(label: 'CPU cores', value: '${sample.cpuCount}'),
-            _Detail(
-              label: 'Load average',
-              value:
-                  '${formatLoad(sample.load1)} · '
-                  '${formatLoad(sample.load5)} · '
-                  '${formatLoad(sample.load15)}',
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = _columnsFor(constraints.maxWidth);
+        const spacing = 32.0;
+        const padding = 20.0;
+        final available = constraints.maxWidth - padding * 2;
+        final itemWidth =
+            (available - spacing * (columns - 1)) / columns - 0.01;
+
+        return SizedBox(
+          width: double.infinity,
+          child: Card(
+            margin: EdgeInsets.zero,
+            elevation: 0,
+            color: scheme.surfaceContainerLow,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+              side: BorderSide(
+                color: scheme.outlineVariant.withValues(alpha: 0.55),
+              ),
             ),
-            _Detail(
-              label: 'Memory used',
-              value:
-                  '${formatBytes(sample.memory.usedBytes)} / '
-                  '${formatBytes(sample.memory.totalBytes)}',
+            child: Padding(
+              padding: const EdgeInsets.all(padding),
+              child: Wrap(
+                spacing: spacing,
+                runSpacing: 20,
+                children: [
+                  _Detail(
+                    width: itemWidth,
+                    label: 'Uptime',
+                    value: formatUptime(sample.uptimeSeconds),
+                  ),
+                  _Detail(
+                    width: itemWidth,
+                    label: 'CPU cores',
+                    value: '${sample.cpuCount}',
+                  ),
+                  _Detail(
+                    width: itemWidth,
+                    label: 'Load average',
+                    value:
+                        '${formatLoad(sample.load1)} · '
+                        '${formatLoad(sample.load5)} · '
+                        '${formatLoad(sample.load15)}',
+                  ),
+                  _Detail(
+                    width: itemWidth,
+                    label: 'Memory used',
+                    value:
+                        '${formatBytes(sample.memory.usedBytes)} / '
+                        '${formatBytes(sample.memory.totalBytes)}',
+                  ),
+                  _Detail(
+                    width: itemWidth,
+                    label: 'Memory available',
+                    value: formatBytes(sample.memory.availableBytes),
+                  ),
+                  _Detail(
+                    width: itemWidth,
+                    label: 'Disk used',
+                    value:
+                        '${formatBytes(sample.disk.usedBytes)} / '
+                        '${formatBytes(sample.disk.totalBytes)}',
+                  ),
+                  _Detail(
+                    width: itemWidth,
+                    label: 'Disk free',
+                    value: formatBytes(sample.disk.freeBytes),
+                  ),
+                  _Detail(
+                    width: itemWidth,
+                    label: 'Filesystem',
+                    value: sample.disk.path,
+                  ),
+                  _Detail(
+                    width: itemWidth,
+                    label: 'Latest sample',
+                    value: formatClock(sample.timestamp),
+                  ),
+                  _Detail(
+                    width: itemWidth,
+                    label: 'Oldest in window',
+                    value: formatClock(oldest),
+                  ),
+                  _Detail(
+                    width: itemWidth,
+                    label: 'Window size',
+                    value: '${live.history.length} samples',
+                  ),
+                  _Detail(
+                    width: itemWidth,
+                    label: 'Last sync',
+                    value: formatRelativeTime(live.lastUpdated),
+                  ),
+                ],
+              ),
             ),
-            _Detail(
-              label: 'Memory available',
-              value: formatBytes(sample.memory.availableBytes),
-            ),
-            _Detail(
-              label: 'Disk used',
-              value:
-                  '${formatBytes(sample.disk.usedBytes)} / '
-                  '${formatBytes(sample.disk.totalBytes)}',
-            ),
-            _Detail(
-              label: 'Disk free',
-              value: formatBytes(sample.disk.freeBytes),
-            ),
-            _Detail(label: 'Filesystem', value: sample.disk.path),
-            _Detail(
-              label: 'Latest sample',
-              value: formatClock(sample.timestamp),
-            ),
-            _Detail(label: 'Oldest in window', value: formatClock(oldest)),
-            _Detail(
-              label: 'Window size',
-              value: '${live.history.length} samples',
-            ),
-            _Detail(
-              label: 'Last sync',
-              value: formatRelativeTime(live.lastUpdated),
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
+  }
+
+  int _columnsFor(double width) {
+    if (width >= 980) return 4;
+    if (width >= 660) return 3;
+    if (width >= 420) return 2;
+    return 1;
   }
 }
 
 class _Detail extends StatelessWidget {
-  const _Detail({required this.label, required this.value});
+  const _Detail({
+    required this.width,
+    required this.label,
+    required this.value,
+  });
 
+  final double width;
   final String label;
   final String value;
 
@@ -392,7 +444,7 @@ class _Detail extends StatelessWidget {
     final scheme = theme.colorScheme;
 
     return SizedBox(
-      width: 210,
+      width: width,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

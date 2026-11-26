@@ -244,74 +244,106 @@ class _SystemCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final scheme = Theme.of(context).colorScheme;
 
-    return Card(
-      margin: EdgeInsets.zero,
-      elevation: 0,
-      color: scheme.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.55)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Wrap(
-          spacing: 36,
-          runSpacing: 20,
-          children: [
-            _InfoItem(
-              icon: Icons.schedule_rounded,
-              label: 'Uptime',
-              value: formatUptime(sample.uptimeSeconds),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = _columnsFor(constraints.maxWidth);
+        const spacing = 36.0;
+        const padding = 20.0;
+        final available = constraints.maxWidth - padding * 2;
+        final itemWidth =
+            (available - spacing * (columns - 1)) / columns - 0.01;
+
+        return SizedBox(
+          width: double.infinity,
+          child: Card(
+            margin: EdgeInsets.zero,
+            elevation: 0,
+            color: scheme.surfaceContainerLow,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+              side: BorderSide(
+                color: scheme.outlineVariant.withValues(alpha: 0.55),
+              ),
             ),
-            _InfoItem(
-              icon: Icons.speed_rounded,
-              label: 'Load average',
-              value:
-                  '${formatLoad(sample.load1)} / '
-                  '${formatLoad(sample.load5)} / ${formatLoad(sample.load15)}',
+            child: Padding(
+              padding: const EdgeInsets.all(padding),
+              child: Wrap(
+                spacing: spacing,
+                runSpacing: 20,
+                children: [
+                  _InfoItem(
+                    width: itemWidth,
+                    icon: Icons.schedule_rounded,
+                    label: 'Uptime',
+                    value: formatUptime(sample.uptimeSeconds),
+                  ),
+                  _InfoItem(
+                    width: itemWidth,
+                    icon: Icons.speed_rounded,
+                    label: 'Load average',
+                    value:
+                        '${formatLoad(sample.load1)} / '
+                        '${formatLoad(sample.load5)} / '
+                        '${formatLoad(sample.load15)}',
+                  ),
+                  _InfoItem(
+                    width: itemWidth,
+                    icon: Icons.memory_rounded,
+                    label: 'CPU cores',
+                    value: '${sample.cpuCount}',
+                  ),
+                  _InfoItem(
+                    width: itemWidth,
+                    icon: Icons.developer_board_rounded,
+                    label: 'Memory free',
+                    value: formatBytes(sample.memory.availableBytes),
+                  ),
+                  _InfoItem(
+                    width: itemWidth,
+                    icon: Icons.storage_rounded,
+                    label: 'Disk free',
+                    value: formatBytes(sample.disk.freeBytes),
+                  ),
+                  _InfoItem(
+                    width: itemWidth,
+                    icon: Icons.update_rounded,
+                    label: 'Last sample',
+                    value: formatClock(sample.timestamp),
+                  ),
+                  _InfoItem(
+                    width: itemWidth,
+                    icon: Icons.cloud_done_rounded,
+                    label: 'Last sync',
+                    value: formatRelativeTime(lastUpdated),
+                  ),
+                ],
+              ),
             ),
-            _InfoItem(
-              icon: Icons.memory_rounded,
-              label: 'CPU cores',
-              value: '${sample.cpuCount}',
-            ),
-            _InfoItem(
-              icon: Icons.developer_board_rounded,
-              label: 'Memory free',
-              value: formatBytes(sample.memory.availableBytes),
-            ),
-            _InfoItem(
-              icon: Icons.storage_rounded,
-              label: 'Disk free',
-              value: formatBytes(sample.disk.freeBytes),
-            ),
-            _InfoItem(
-              icon: Icons.update_rounded,
-              label: 'Last sample',
-              value: formatClock(sample.timestamp),
-            ),
-            _InfoItem(
-              icon: Icons.cloud_done_rounded,
-              label: 'Last sync',
-              value: formatRelativeTime(lastUpdated),
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
+  }
+
+  int _columnsFor(double width) {
+    if (width >= 980) return 4;
+    if (width >= 660) return 3;
+    if (width >= 420) return 2;
+    return 1;
   }
 }
 
 class _InfoItem extends StatelessWidget {
   const _InfoItem({
+    required this.width,
     required this.icon,
     required this.label,
     required this.value,
   });
 
+  final double width;
   final IconData icon;
   final String label;
   final String value;
@@ -322,7 +354,7 @@ class _InfoItem extends StatelessWidget {
     final scheme = theme.colorScheme;
 
     return SizedBox(
-      width: 190,
+      width: width,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
