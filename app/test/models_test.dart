@@ -39,6 +39,22 @@ void main() {
       expect(container.isStopped, isTrue);
     });
 
+    test('matches published and private ports for search', () {
+      final container = DockerContainer.fromJson({
+        'ports': [
+          {'private_port': 80, 'public_port': 8080, 'type': 'tcp'},
+          {'private_port': 443, 'type': 'tcp'},
+        ],
+      });
+
+      expect(container.matchesPort('8080'), isTrue);
+      expect(container.matchesPort('80'), isTrue);
+      expect(container.matchesPort('443'), isTrue);
+      expect(container.matchesPort('tcp'), isTrue);
+      expect(container.matchesPort('9999'), isFalse);
+      expect(container.matchesPort('  '), isFalse);
+    });
+
     test('exposes labels for container actions', () {
       expect(ContainerAction.start.label, 'Start');
       expect(ContainerAction.stop.wireName, 'stop');

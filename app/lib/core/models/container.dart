@@ -82,4 +82,11 @@ class DockerContainer {
 
   List<String> get portLabels =>
       ports.map((port) => port.label).toList(growable: false);
+
+  /// Whether any published or private port label contains [query].
+  bool matchesPort(String query) {
+    final needle = query.trim().toLowerCase();
+    if (needle.isEmpty) return false;
+    return ports.any((port) => port.label.toLowerCase().contains(needle));
+  }
 }

@@ -168,7 +168,8 @@ class _ContainersPageState extends ConsumerState<ContainersPage> {
       return container.name.toLowerCase().contains(query) ||
           container.image.toLowerCase().contains(query) ||
           container.state.toLowerCase().contains(query) ||
-          container.id.toLowerCase().startsWith(query);
+          container.id.toLowerCase().startsWith(query) ||
+          container.matchesPort(query);
     }).toList();
 
     filtered.sort((a, b) {
@@ -348,7 +349,7 @@ class _Filters extends StatelessWidget {
       controller: searchController,
       onChanged: onSearchChanged,
       decoration: InputDecoration(
-        hintText: 'Search by name, image, or state',
+        hintText: 'Search by name, image, state, or port',
         prefixIcon: const Icon(Icons.search_rounded, size: 20),
         suffixIcon: searchController.text.isEmpty
             ? null
