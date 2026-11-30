@@ -48,143 +48,125 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       subtitle: 'Connection details for your Dockyard daemon.',
       child: SingleChildScrollView(
         padding: const EdgeInsets.only(bottom: 28),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.maxWidth < 820
-                ? constraints.maxWidth
-                : 820.0;
-            return Align(
-              alignment: Alignment.topLeft,
-              child: SizedBox(
-                width: width,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _SettingsSection(
-                      icon: Icons.lan_rounded,
-                      title: 'Daemon connection',
-                      subtitle:
-                          'Dockyard exchanges the admin token for a short-lived '
-                          'session in the background. No login screen is involved.',
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Form(
-                            key: _formKey,
-                            child: Column(
-                              children: [
-                                TextFormField(
-                                  controller: _serverController,
-                                  keyboardType: TextInputType.url,
-                                  textInputAction: TextInputAction.next,
-                                  autocorrect: false,
-                                  validator: DockyardSettings.validateServerUrl,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Server URL',
-                                    hintText: 'http://192.168.1.10:8080',
-                                    helperText:
-                                        'Full URL including scheme and port.',
-                                    prefixIcon: Icon(Icons.link_rounded),
-                                  ),
-                                ),
-                                const SizedBox(height: 16),
-                                TextFormField(
-                                  controller: _tokenController,
-                                  obscureText: _obscureToken,
-                                  autocorrect: false,
-                                  enableSuggestions: false,
-                                  validator:
-                                      DockyardSettings.validateAdminToken,
-                                  onChanged: (_) => setState(() {}),
-                                  decoration: InputDecoration(
-                                    labelText: 'Admin token',
-                                    hintText: 'DOCKYARD_ADMIN_TOKEN',
-                                    helperText:
-                                        'Must match the token configured on the '
-                                        'daemon.',
-                                    prefixIcon: const Icon(Icons.key_rounded),
-                                    suffixIcon: IconButton(
-                                      tooltip: _obscureToken
-                                          ? 'Show token'
-                                          : 'Hide token',
-                                      onPressed: () => setState(
-                                        () => _obscureToken = !_obscureToken,
-                                      ),
-                                      icon: Icon(
-                                        _obscureToken
-                                            ? Icons.visibility_rounded
-                                            : Icons.visibility_off_rounded,
-                                        size: 20,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _SettingsSection(
+              icon: Icons.lan_rounded,
+              title: 'Daemon connection',
+              subtitle:
+                  'Dockyard exchanges the admin token for a short-lived '
+                  'session in the background. No login screen is involved.',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Form(
+                    key: _formKey,
+                    child: Column(
+                      children: [
+                        TextFormField(
+                          controller: _serverController,
+                          keyboardType: TextInputType.url,
+                          textInputAction: TextInputAction.next,
+                          autocorrect: false,
+                          validator: DockyardSettings.validateServerUrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Server URL',
+                            hintText: 'http://192.168.1.10:8080',
+                            helperText: 'Full URL including scheme and port.',
+                            prefixIcon: Icon(Icons.link_rounded),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        TextFormField(
+                          controller: _tokenController,
+                          obscureText: _obscureToken,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          validator: DockyardSettings.validateAdminToken,
+                          onChanged: (_) => setState(() {}),
+                          decoration: InputDecoration(
+                            labelText: 'Admin token',
+                            hintText: 'DOCKYARD_ADMIN_TOKEN',
+                            helperText:
+                                'Must match the token configured on the '
+                                'daemon.',
+                            prefixIcon: const Icon(Icons.key_rounded),
+                            suffixIcon: IconButton(
+                              tooltip: _obscureToken
+                                  ? 'Show token'
+                                  : 'Hide token',
+                              onPressed: () => setState(
+                                () => _obscureToken = !_obscureToken,
+                              ),
+                              icon: Icon(
+                                _obscureToken
+                                    ? Icons.visibility_rounded
+                                    : Icons.visibility_off_rounded,
+                                size: 20,
+                              ),
                             ),
                           ),
-                          const SizedBox(height: 20),
-                          Wrap(
-                            spacing: 10,
-                            runSpacing: 10,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              FilledButton.icon(
-                                onPressed: _saving ? null : _save,
-                                icon: _saving
-                                    ? const SizedBox(
-                                        width: 16,
-                                        height: 16,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                        ),
-                                      )
-                                    : const Icon(Icons.save_rounded, size: 18),
-                                label: const Text('Save settings'),
-                              ),
-                              OutlinedButton.icon(
-                                onPressed: _testing ? null : _testConnection,
-                                icon: _testing
-                                    ? const SizedBox(
-                                        width: 16,
-                                        height: 16,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                        ),
-                                      )
-                                    : const Icon(
-                                        Icons.wifi_tethering_rounded,
-                                        size: 18,
-                                      ),
-                                label: const Text('Test connection'),
-                              ),
-                              TextButton.icon(
-                                onPressed: _tokenController.text.isEmpty
-                                    ? null
-                                    : _confirmClearToken,
-                                icon: const Icon(
-                                  Icons.key_off_rounded,
-                                  size: 18,
-                                ),
-                                label: const Text('Clear token'),
-                              ),
-                            ],
-                          ),
-                          if (_testResult case final result?) ...[
-                            const SizedBox(height: 16),
-                            _TestBanner(result: result),
-                          ],
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
+                  ),
+                  const SizedBox(height: 20),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      FilledButton.icon(
+                        onPressed: _saving ? null : _save,
+                        icon: _saving
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.save_rounded, size: 18),
+                        label: const Text('Save settings'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: _testing ? null : _testConnection,
+                        icon: _testing
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(
+                                Icons.wifi_tethering_rounded,
+                                size: 18,
+                              ),
+                        label: const Text('Test connection'),
+                      ),
+                      TextButton.icon(
+                        onPressed: _tokenController.text.isEmpty
+                            ? null
+                            : _confirmClearToken,
+                        icon: const Icon(Icons.key_off_rounded, size: 18),
+                        label: const Text('Clear token'),
+                      ),
+                    ],
+                  ),
+                  if (_testResult case final result?) ...[
                     const SizedBox(height: 16),
-                    const _LiveStatusSection(),
-                    const SizedBox(height: 16),
-                    const _AboutSection(),
+                    _TestBanner(result: result),
                   ],
-                ),
+                ],
               ),
-            );
-          },
+            ),
+            const SizedBox(height: 16),
+            const _LiveStatusSection(),
+            const SizedBox(height: 16),
+            const _AboutSection(),
+          ],
         ),
       ),
     );
