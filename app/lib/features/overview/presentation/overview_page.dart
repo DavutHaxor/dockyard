@@ -8,6 +8,7 @@ import '../../../core/state/live_controller.dart';
 import '../../../core/state/live_state.dart';
 import '../../../core/state/navigation.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../core/utils/host_health.dart';
 import '../../../shared/widgets/connection_banner.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../../shared/widgets/metric_tile.dart';
@@ -43,6 +44,9 @@ class OverviewPage extends ConsumerWidget {
     }
 
     final latest = live.latest;
+    final stoppedContainers = live.containers
+        .where((container) => container.isStopped)
+        .length;
     final actions = <Widget>[
       IconButton.outlined(
         tooltip: 'Refresh',
@@ -102,6 +106,8 @@ class OverviewPage extends ConsumerWidget {
                 message: live.message,
                 onRetry: ref.read(liveControllerProvider.notifier).retry,
               ),
+            _HealthBanner(sample: latest, stoppedContainers: stoppedContainers),
+            const SizedBox(height: 20),
             const _SectionHeader(title: 'Live metrics'),
             const SizedBox(height: 12),
             _MetricGrid(sample: latest, live: live),
@@ -142,6 +148,89 @@ class OverviewPage extends ConsumerWidget {
     } catch (error) {
       messenger.showSnackBar(SnackBar(content: Text(error.toString())));
     }
+  }
+}
+
+class _HealthBanner extends StatelessWidget {
+  const _HealthBanner({required this.sample, required this.stoppedContainers});
+
+  final MetricsSample sample;
+  final int stoppedContainers;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final health = assessHostHealth(
+      cpuPercent: sample.cpuPercent,
+      memoryPercent: sample.memory.percent,
+      diskPercent: sample.disk.percent,
+      stoppedContainers: stoppedContainers,
+    );
+
+    final (color, icon, title) = switch (health.level) {
+      HostHealth.healthy => (
+        theme.brightness == Brightness.dark
+            ? Colors.green.shade300
+            : Colors.green.shade700,
+        Icons.check_circle_rounded,
+        'All systems healthy',
+      ),
+      HostHealth.warning => (
+        theme.brightness == Brightness.dark
+            ? Colors.orange.shade300
+            : Colors.orange.shade800,
+        Icons.warning_amber_rounded,
+        'Some systems need attention',
+      ),
+      HostHealth.critical => (
+        scheme.error,
+        Icons.error_rounded,
+        'Critical resource usage',
+      ),
+    };
+
+    final detail = health.reasons.isEmpty
+        ? 'CPU, memory, disk, and containers are within normal ranges.'
+        : health.reasons.join(' · ');
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: color.withValues(alpha: 0.32)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: color, size: 22),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: color,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  detail,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
