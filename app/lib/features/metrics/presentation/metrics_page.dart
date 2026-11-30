@@ -7,16 +7,36 @@ import '../../../core/state/live_controller.dart';
 import '../../../core/state/live_state.dart';
 import '../../../core/state/navigation.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../core/utils/metric_window.dart';
 import '../../../shared/widgets/connection_banner.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../../shared/widgets/page_scaffold.dart';
 import '../../../shared/widgets/sparkline.dart';
 
-class MetricsPage extends ConsumerWidget {
+enum _MetricRange {
+  oneMinute('1m', Duration(minutes: 1)),
+  fiveMinutes('5m', Duration(minutes: 5)),
+  tenMinutes('10m', Duration(minutes: 10)),
+  all('All', null);
+
+  const _MetricRange(this.label, this.duration);
+
+  final String label;
+  final Duration? duration;
+}
+
+class MetricsPage extends ConsumerStatefulWidget {
   const MetricsPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<MetricsPage> createState() => _MetricsPageState();
+}
+
+class _MetricsPageState extends ConsumerState<MetricsPage> {
+  _MetricRange _range = _MetricRange.all;
+
+  @override
+  Widget build(BuildContext context) {
     final settings = ref.watch(settingsControllerProvider);
 
     if (!settings.isConfigured) {
@@ -41,12 +61,14 @@ class MetricsPage extends ConsumerWidget {
 
     final live = ref.watch(liveControllerProvider);
     final latest = live.latest;
+    final window = windowSamples(live.history, _range.duration);
+    final visibleLatest = window.isEmpty ? latest : window.last;
 
     return PageScaffold(
       title: 'Metrics',
-      subtitle: latest == null
+      subtitle: visibleLatest == null
           ? settings.normalizedServerUrl
-          : '${live.history.length}-sample window · '
+          : '${window.length}-sample window · '
                 '${settings.normalizedServerUrl}',
       actions: [
         IconButton.outlined(
@@ -104,11 +126,20 @@ class MetricsPage extends ConsumerWidget {
                     ),
                   const _SectionHeader(title: 'Trends'),
                   const SizedBox(height: 12),
-                  _ChartsGrid(sample: latest, live: live),
+                  _TimeRangeSelector(
+                    selected: _range,
+                    onChanged: (range) => setState(() => _range = range),
+                  ),
+                  const SizedBox(height: 12),
+                  _ChartsGrid(sample: visibleLatest!, samples: window),
                   const SizedBox(height: 28),
                   const _SectionHeader(title: 'System details'),
                   const SizedBox(height: 12),
-                  _DetailsCard(sample: latest, live: live),
+                  _DetailsCard(
+                    sample: visibleLatest,
+                    samples: window,
+                    lastUpdated: live.lastUpdated,
+                  ),
                 ],
               ),
             ),
@@ -125,11 +156,46 @@ class MetricsPage extends ConsumerWidget {
   }
 }
 
+class _TimeRangeSelector extends StatelessWidget {
+  const _TimeRangeSelector({required this.selected, required this.onChanged});
+
+  final _MetricRange selected;
+  final ValueChanged<_MetricRange> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(
+          'Window',
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
+        for (final range in _MetricRange.values)
+          ChoiceChip(
+            label: Text(range.label),
+            selected: selected == range,
+            onSelected: (_) => onChanged(range),
+            showCheckmark: false,
+            visualDensity: VisualDensity.compact,
+          ),
+      ],
+    );
+  }
+}
+
 class _ChartsGrid extends StatelessWidget {
-  const _ChartsGrid({required this.sample, required this.live});
+  const _ChartsGrid({required this.sample, required this.samples});
 
   final MetricsSample sample;
-  final LiveState live;
+  final List<MetricsSample> samples;
 
   @override
   Widget build(BuildContext context) {
@@ -177,7 +243,7 @@ class _ChartsGrid extends StatelessWidget {
               detail:
                   '${sample.cpuCount} cores · '
                   '${formatLoad(sample.load1)} load (1m)',
-              values: live.cpuHistory,
+              values: [for (final item in samples) item.cpuPercent],
             ),
             chart(
               title: 'Memory usage',
@@ -187,7 +253,7 @@ class _ChartsGrid extends StatelessWidget {
               detail:
                   '${formatBytes(sample.memory.usedBytes)} used · '
                   '${formatBytes(sample.memory.totalBytes)} total',
-              values: live.memoryHistory,
+              values: [for (final item in samples) item.memory.percent],
             ),
             chart(
               title: 'Disk usage',
@@ -197,7 +263,7 @@ class _ChartsGrid extends StatelessWidget {
               detail:
                   '${formatBytes(sample.disk.usedBytes)} used on '
                   '${sample.disk.path}',
-              values: live.diskHistory,
+              values: [for (final item in samples) item.disk.percent],
             ),
           ],
         );
@@ -227,6 +293,7 @@ class _ChartCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final summary = ValueSummary.from(values);
 
     return Card(
       margin: EdgeInsets.zero,
@@ -280,23 +347,37 @@ class _ChartCard extends StatelessWidget {
               height: 108,
               strokeWidth: 2,
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             Row(
               children: [
-                Text(
-                  values.isEmpty ? 'No samples' : '${values.length} samples',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
+                Expanded(
+                  child: _ChartStat(
+                    label: 'Min',
+                    value: summary == null ? '—' : formatPercent(summary.min),
                   ),
                 ),
-                const Spacer(),
-                Text(
-                  '0–100%',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
+                Expanded(
+                  child: _ChartStat(
+                    label: 'Avg',
+                    value: summary == null ? '—' : formatPercent(summary.avg),
+                  ),
+                ),
+                Expanded(
+                  child: _ChartStat(
+                    label: 'Max',
+                    value: summary == null ? '—' : formatPercent(summary.max),
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              values.isEmpty
+                  ? 'No samples'
+                  : '${values.length} samples in window',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
             ),
           ],
         ),
@@ -305,16 +386,54 @@ class _ChartCard extends StatelessWidget {
   }
 }
 
+class _ChartStat extends StatelessWidget {
+  const _ChartStat({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _DetailsCard extends StatelessWidget {
-  const _DetailsCard({required this.sample, required this.live});
+  const _DetailsCard({
+    required this.sample,
+    required this.samples,
+    required this.lastUpdated,
+  });
 
   final MetricsSample sample;
-  final LiveState live;
+  final List<MetricsSample> samples;
+  final DateTime? lastUpdated;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final oldest = live.history.isEmpty ? null : live.history.first.timestamp;
+    final oldest = samples.isEmpty ? null : samples.first.timestamp;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -403,12 +522,12 @@ class _DetailsCard extends StatelessWidget {
                   _Detail(
                     width: itemWidth,
                     label: 'Window size',
-                    value: '${live.history.length} samples',
+                    value: '${samples.length} samples',
                   ),
                   _Detail(
                     width: itemWidth,
                     label: 'Last sync',
-                    value: formatRelativeTime(live.lastUpdated),
+                    value: formatRelativeTime(lastUpdated),
                   ),
                 ],
               ),

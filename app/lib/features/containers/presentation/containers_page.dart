@@ -14,6 +14,17 @@ import '../../../shared/widgets/page_scaffold.dart';
 
 enum _ContainerFilter { all, running, stopped }
 
+enum _ContainerSort {
+  name('Name'),
+  state('State'),
+  image('Image'),
+  created('Newest');
+
+  const _ContainerSort(this.label);
+
+  final String label;
+}
+
 class ContainersPage extends ConsumerStatefulWidget {
   const ContainersPage({super.key});
 
@@ -24,6 +35,7 @@ class ContainersPage extends ConsumerStatefulWidget {
 class _ContainersPageState extends ConsumerState<ContainersPage> {
   final _search = TextEditingController();
   _ContainerFilter _filter = _ContainerFilter.all;
+  _ContainerSort _sort = _ContainerSort.name;
 
   @override
   void dispose() {
@@ -82,13 +94,19 @@ class _ContainersPageState extends ConsumerState<ContainersPage> {
               message: live.message,
               onRetry: ref.read(liveControllerProvider.notifier).retry,
             ),
+          if (live.containers.isNotEmpty) ...[
+            _SummaryChips(containers: live.containers),
+            const SizedBox(height: 14),
+          ],
           _Filters(
             searchController: _search,
             filter: _filter,
+            sort: _sort,
             visibleCount: filtered.length,
             totalCount: live.containers.length,
             onSearchChanged: (_) => setState(() {}),
             onFilterChanged: (filter) => setState(() => _filter = filter),
+            onSortChanged: (sort) => setState(() => _sort = sort),
           ),
           const SizedBox(height: 16),
           Expanded(
@@ -139,21 +157,42 @@ class _ContainersPageState extends ConsumerState<ContainersPage> {
 
   List<DockerContainer> _applyFilter(List<DockerContainer> containers) {
     final query = _search.text.trim().toLowerCase();
-    return containers
-        .where((container) {
-          final matchesFilter = switch (_filter) {
-            _ContainerFilter.all => true,
-            _ContainerFilter.running => container.isRunning,
-            _ContainerFilter.stopped => !container.isRunning,
-          };
-          if (!matchesFilter) return false;
-          if (query.isEmpty) return true;
-          return container.name.toLowerCase().contains(query) ||
-              container.image.toLowerCase().contains(query) ||
-              container.state.toLowerCase().contains(query) ||
-              container.id.toLowerCase().startsWith(query);
-        })
-        .toList(growable: false);
+    final filtered = containers.where((container) {
+      final matchesFilter = switch (_filter) {
+        _ContainerFilter.all => true,
+        _ContainerFilter.running => container.isRunning,
+        _ContainerFilter.stopped => !container.isRunning,
+      };
+      if (!matchesFilter) return false;
+      if (query.isEmpty) return true;
+      return container.name.toLowerCase().contains(query) ||
+          container.image.toLowerCase().contains(query) ||
+          container.state.toLowerCase().contains(query) ||
+          container.id.toLowerCase().startsWith(query);
+    }).toList();
+
+    filtered.sort((a, b) {
+      final result = switch (_sort) {
+        _ContainerSort.name => _compareNames(a, b),
+        _ContainerSort.state => _stateRank(a).compareTo(_stateRank(b)),
+        _ContainerSort.image => a.image.toLowerCase().compareTo(
+          b.image.toLowerCase(),
+        ),
+        _ContainerSort.created => b.created.compareTo(a.created),
+      };
+      return result != 0 ? result : _compareNames(a, b);
+    });
+
+    return List.unmodifiable(filtered);
+  }
+
+  int _compareNames(DockerContainer a, DockerContainer b) =>
+      a.name.toLowerCase().compareTo(b.name.toLowerCase());
+
+  int _stateRank(DockerContainer container) {
+    if (container.isRunning) return 0;
+    if (container.isPaused) return 1;
+    return 2;
   }
 
   Future<void> _refresh(BuildContext context) async {
@@ -187,22 +226,118 @@ class _ContainersPageState extends ConsumerState<ContainersPage> {
   }
 }
 
+class _SummaryChips extends StatelessWidget {
+  const _SummaryChips({required this.containers});
+
+  final List<DockerContainer> containers;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final running = containers.where((container) => container.isRunning).length;
+    final paused = containers.where((container) => container.isPaused).length;
+    final stopped = containers.where((container) => container.isStopped).length;
+    final runningColor = theme.brightness == Brightness.dark
+        ? Colors.green.shade300
+        : Colors.green.shade700;
+    final pausedColor = theme.brightness == Brightness.dark
+        ? Colors.orange.shade300
+        : Colors.orange.shade800;
+
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        _SummaryChip(label: 'Running', count: running, color: runningColor),
+        _SummaryChip(label: 'Paused', count: paused, color: pausedColor),
+        _SummaryChip(
+          label: 'Stopped',
+          count: stopped,
+          color: scheme.onSurfaceVariant,
+        ),
+        _SummaryChip(
+          label: 'Total',
+          count: containers.length,
+          color: scheme.primary,
+        ),
+      ],
+    );
+  }
+}
+
+class _SummaryChip extends StatelessWidget {
+  const _SummaryChip({
+    required this.label,
+    required this.count,
+    required this.color,
+  });
+
+  final String label;
+  final int count;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: color.withValues(alpha: 0.24)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 7),
+          Text(
+            '$count',
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: color,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _Filters extends StatelessWidget {
   const _Filters({
     required this.searchController,
     required this.filter,
+    required this.sort,
     required this.visibleCount,
     required this.totalCount,
     required this.onSearchChanged,
     required this.onFilterChanged,
+    required this.onSortChanged,
   });
 
   final TextEditingController searchController;
   final _ContainerFilter filter;
+  final _ContainerSort sort;
   final int visibleCount;
   final int totalCount;
   final ValueChanged<String> onSearchChanged;
   final ValueChanged<_ContainerFilter> onFilterChanged;
+  final ValueChanged<_ContainerSort> onSortChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -246,6 +381,35 @@ class _Filters extends StatelessWidget {
             showCheckmark: false,
             visualDensity: VisualDensity.compact,
           ),
+        PopupMenuButton<_ContainerSort>(
+          tooltip: 'Sort containers',
+          initialValue: sort,
+          onSelected: onSortChanged,
+          itemBuilder: (context) => [
+            for (final option in _ContainerSort.values)
+              PopupMenuItem(value: option, child: Text(option.label)),
+          ],
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.sort_rounded,
+                  size: 18,
+                  color: scheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  'Sort: ${sort.label}',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
         Padding(
           padding: const EdgeInsets.only(left: 4),
           child: Text(
