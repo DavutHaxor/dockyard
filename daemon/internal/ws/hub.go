@@ -21,7 +21,8 @@ const (
 )
 
 // Event is the envelope sent to clients. Type is one of "snapshot",
-// "metrics", or "containers"; Data is the corresponding payload.
+// "metrics", "containers", or "container_stats"; Data is the corresponding
+// payload.
 type Event struct {
 	Type string `json:"type"`
 	Data any    `json:"data"`

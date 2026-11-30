@@ -1,5 +1,6 @@
 import 'package:dockyard/core/models/container.dart';
 import 'package:dockyard/core/models/container_log_line.dart';
+import 'package:dockyard/core/models/container_stats.dart';
 import 'package:dockyard/core/models/metrics_sample.dart';
 import 'package:dockyard/core/state/live_state.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -88,6 +89,45 @@ void main() {
     });
   });
 
+  group('ContainerStats', () {
+    test('parses resource samples', () {
+      final stats = ContainerStats.fromJson({
+        'container_id': 'abc123',
+        'timestamp': '2026-12-01T12:00:00Z',
+        'cpu_percent': 12.5,
+        'memory_used_bytes': 104857600,
+        'memory_limit_bytes': 1073741824,
+        'memory_percent': 9.77,
+        'network_rx_bytes_per_second': 2048.5,
+        'network_tx_bytes_per_second': 1024,
+        'pids': 7,
+      });
+
+      expect(stats.containerId, 'abc123');
+      expect(stats.timestamp, DateTime.utc(2026, 12, 1, 12));
+      expect(stats.cpuPercent, 12.5);
+      expect(stats.memoryUsedBytes, 104857600);
+      expect(stats.memoryLimitBytes, 1073741824);
+      expect(stats.memoryPercent, 9.77);
+      expect(stats.networkRxBytesPerSecond, 2048.5);
+      expect(stats.networkTxBytesPerSecond, 1024);
+      expect(stats.pids, 7);
+    });
+
+    test('treats missing values defensively', () {
+      final stats = ContainerStats.fromJson(const {});
+
+      expect(stats.containerId, isEmpty);
+      expect(stats.cpuPercent, 0);
+      expect(stats.memoryUsedBytes, 0);
+      expect(stats.memoryLimitBytes, 0);
+      expect(stats.memoryPercent, 0);
+      expect(stats.networkRxBytesPerSecond, 0);
+      expect(stats.networkTxBytesPerSecond, 0);
+      expect(stats.pids, 0);
+    });
+  });
+
   group('MetricsSample', () {
     test('parses nested memory and disk data', () {
       final sample = MetricsSample.fromJson({
@@ -140,11 +180,16 @@ void main() {
         'disk': {'percent': 60},
       });
 
+      final stats = ContainerStats.fromJson({
+        'container_id': 'a',
+        'cpu_percent': 25,
+      });
       final state = LiveState(
         configured: true,
         status: LiveStatus.live,
         history: [sample],
         containers: [running, stopped],
+        containerStats: {'a': stats},
       );
 
       expect(state.latest, sample);
@@ -152,6 +197,8 @@ void main() {
       expect(state.memoryHistory, [40]);
       expect(state.diskHistory, [60]);
       expect(state.runningContainers, 1);
+      expect(state.statsFor('a'), stats);
+      expect(state.statsFor('b'), isNull);
     });
 
     test('clearMessage removes a previous error', () {

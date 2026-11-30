@@ -16,6 +16,7 @@ import (
 	"github.com/DavutHaxor/dockyard/daemon/internal/auth"
 	"github.com/DavutHaxor/dockyard/daemon/internal/docker"
 	"github.com/DavutHaxor/dockyard/daemon/internal/metrics"
+	"github.com/DavutHaxor/dockyard/daemon/internal/stats"
 	"github.com/DavutHaxor/dockyard/daemon/internal/store"
 	"github.com/DavutHaxor/dockyard/daemon/internal/ws"
 	"github.com/coder/websocket"
@@ -28,6 +29,8 @@ type fakeEngine struct {
 	listErr    error
 	actionErr  error
 	actions    []string
+	stats      map[string]docker.ContainerStats
+	statsErr   error
 	logStream  string
 	logsErr    error
 	logID      string
@@ -36,6 +39,13 @@ type fakeEngine struct {
 
 func (f *fakeEngine) List(context.Context) ([]docker.Container, error) {
 	return f.containers, f.listErr
+}
+
+func (f *fakeEngine) Stats(_ context.Context, id string) (docker.ContainerStats, error) {
+	if f.statsErr != nil {
+		return docker.ContainerStats{}, f.statsErr
+	}
+	return f.stats[id], nil
 }
 
 func (f *fakeEngine) Start(_ context.Context, id string) error {
@@ -66,6 +76,11 @@ func (f *fakeEngine) Ping(context.Context) error { return nil }
 
 func newTestServer(t *testing.T, engine *fakeEngine, samples ...metrics.Sample) (*httptest.Server, *auth.Manager) {
 	t.Helper()
+	return newTestServerWithStats(t, engine, stats.NewStore(), samples...)
+}
+
+func newTestServerWithStats(t *testing.T, engine *fakeEngine, statsStore *stats.Store, samples ...metrics.Sample) (*httptest.Server, *auth.Manager) {
+	t.Helper()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	manager := auth.New(testToken, time.Hour)
 	sampleStore := store.New(10)
@@ -75,7 +90,7 @@ func newTestServer(t *testing.T, engine *fakeEngine, samples ...metrics.Sample) 
 	hub := ws.NewHub(logger)
 	t.Cleanup(hub.Close)
 
-	server := httptest.NewServer(New(engine, manager, sampleStore, hub, logger).Handler())
+	server := httptest.NewServer(New(engine, manager, sampleStore, statsStore, hub, logger).Handler())
 	t.Cleanup(server.Close)
 	return server, manager
 }
@@ -184,6 +199,38 @@ func TestListContainers(t *testing.T) {
 	}
 	if len(body.Containers) != 1 || body.Containers[0].Name != "web" {
 		t.Fatalf("containers = %+v", body.Containers)
+	}
+}
+
+func TestListContainerStats(t *testing.T) {
+	statsStore := stats.NewStore()
+	statsStore.Set([]stats.Sample{
+		{
+			ContainerID:             "abc",
+			CPUPercent:              12.5,
+			MemoryPercent:           40,
+			NetworkRxBytesPerSecond: 1024,
+		},
+	})
+	server, _ := newTestServerWithStats(t, &fakeEngine{}, statsStore)
+	token := login(t, server)
+
+	resp := request(t, http.MethodGet, server.URL+"/api/v1/containers/stats", token)
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+	var body struct {
+		Stats []stats.Sample `json:"stats"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	if len(body.Stats) != 1 || body.Stats[0].ContainerID != "abc" {
+		t.Fatalf("stats = %+v", body.Stats)
+	}
+	if body.Stats[0].CPUPercent != 12.5 || body.Stats[0].NetworkRxBytesPerSecond != 1024 {
+		t.Fatalf("stats = %+v", body.Stats[0])
 	}
 }
 
@@ -399,7 +446,9 @@ func TestMetricsEndpoints(t *testing.T) {
 
 func TestWebSocketSnapshot(t *testing.T) {
 	engine := &fakeEngine{containers: []docker.Container{{ID: "abc", Name: "web"}}}
-	server, _ := newTestServer(t, engine, metrics.Sample{CPUPercent: 5})
+	statsStore := stats.NewStore()
+	statsStore.Set([]stats.Sample{{ContainerID: "abc", CPUPercent: 12.5}})
+	server, _ := newTestServerWithStats(t, engine, statsStore, metrics.Sample{CPUPercent: 5})
 	token := login(t, server)
 
 	wsURL := "ws" + strings.TrimPrefix(server.URL, "http") + "/api/v1/ws?token=" + url.QueryEscape(token)
@@ -420,9 +469,10 @@ func TestWebSocketSnapshot(t *testing.T) {
 	var event struct {
 		Type string `json:"type"`
 		Data struct {
-			Metrics    *metrics.Sample    `json:"metrics"`
-			History    []metrics.Sample   `json:"history"`
-			Containers []docker.Container `json:"containers"`
+			Metrics        *metrics.Sample    `json:"metrics"`
+			History        []metrics.Sample   `json:"history"`
+			Containers     []docker.Container `json:"containers"`
+			ContainerStats []stats.Sample     `json:"container_stats"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(payload, &event); err != nil {
@@ -439,6 +489,9 @@ func TestWebSocketSnapshot(t *testing.T) {
 	}
 	if len(event.Data.Containers) != 1 || event.Data.Containers[0].Name != "web" {
 		t.Errorf("containers = %+v", event.Data.Containers)
+	}
+	if len(event.Data.ContainerStats) != 1 || event.Data.ContainerStats[0].CPUPercent != 12.5 {
+		t.Errorf("container_stats = %+v", event.Data.ContainerStats)
 	}
 }
 

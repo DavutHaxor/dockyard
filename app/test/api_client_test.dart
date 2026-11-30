@@ -63,6 +63,48 @@ void main() {
     expect(requests, hasLength(2));
   });
 
+  test('fetches container stats', () async {
+    final mock = MockClient((request) async {
+      if (request.url.path == '/api/v1/auth/login') {
+        return _json({
+          'token': 'jwt-1',
+          'expires_at': DateTime.now()
+              .toUtc()
+              .add(const Duration(hours: 1))
+              .toIso8601String(),
+        }, 200);
+      }
+      if (request.url.path == '/api/v1/containers/stats') {
+        expect(request.headers['Authorization'], 'Bearer jwt-1');
+        return _json({
+          'stats': [
+            {
+              'container_id': 'abc',
+              'timestamp': '2026-12-01T12:00:00Z',
+              'cpu_percent': 12.5,
+              'memory_used_bytes': 1024,
+              'memory_limit_bytes': 2048,
+              'memory_percent': 50,
+              'network_rx_bytes_per_second': 128,
+              'network_tx_bytes_per_second': 64,
+              'pids': 3,
+            },
+          ],
+        }, 200);
+      }
+      fail('Unexpected request: ${request.method} ${request.url}');
+    });
+
+    final api = ApiClient(settings: _settings(), httpClient: mock);
+    addTearDown(api.close);
+
+    final stats = await api.containerStats();
+    expect(stats, hasLength(1));
+    expect(stats.single.containerId, 'abc');
+    expect(stats.single.cpuPercent, 12.5);
+    expect(stats.single.networkRxBytesPerSecond, 128);
+  });
+
   test('re-authenticates once after a 401', () async {
     var logins = 0;
     var containerCalls = 0;

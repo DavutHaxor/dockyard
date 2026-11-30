@@ -27,6 +27,7 @@ container routes answer `502` until the socket comes back.
 | `DOCKYARD_METRICS_INTERVAL` | `2s` | Minimum `250ms` |
 | `DOCKYARD_HISTORY_SIZE` | `150` | In-memory ring size |
 | `DOCKYARD_CONTAINER_POLL_INTERVAL` | `5s` | Minimum `1s` |
+| `DOCKYARD_STATS_INTERVAL` | `5s` | Container stats interval, minimum `1s` |
 | `DOCKYARD_PROC_PATH` | `/proc` | Point at a host mount in containers |
 | `DOCKYARD_DISK_PATH` | `/` | Filesystem for disk metrics |
 | `DOCKYARD_ALLOWED_ORIGINS` | empty | Comma-separated WebSocket origins |
@@ -37,10 +38,11 @@ container routes answer `502` until the socket comes back.
 - `GET /healthz` — liveness, unauthenticated
 - `POST /api/v1/auth/login` — admin token → JWT
 - `GET /api/v1/containers`
+- `GET /api/v1/containers/stats` — latest CPU, memory, and network sample per running container
 - `POST /api/v1/containers/{id}/start|stop|restart`
 - `GET /api/v1/containers/{id}/logs` — tail or follow stdout/stderr as NDJSON
 - `GET /api/v1/metrics`, `GET /api/v1/metrics/history`
-- `GET /api/v1/ws` — `snapshot`, `metrics`, `containers` events
+- `GET /api/v1/ws` — `snapshot`, `metrics`, `containers`, `container_stats` events
 
 The full contract lives in [`../api/`](../api/).
 

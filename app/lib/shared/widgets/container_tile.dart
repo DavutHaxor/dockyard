@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../../core/models/container.dart';
+import '../../core/models/container_stats.dart';
+import '../../core/utils/formatters.dart';
 
 class ContainerTile extends StatelessWidget {
   const ContainerTile({
     super.key,
     required this.container,
+    this.stats,
     required this.busy,
     required this.onStart,
     required this.onStop,
@@ -14,6 +17,7 @@ class ContainerTile extends StatelessWidget {
   });
 
   final DockerContainer container;
+  final ContainerStats? stats;
   final bool busy;
   final VoidCallback onStart;
   final VoidCallback onStop;
@@ -26,6 +30,7 @@ class ContainerTile extends StatelessWidget {
     final scheme = theme.colorScheme;
     final stateColor = _stateColor(theme, container);
     final labels = container.portLabels;
+    final stats = this.stats;
 
     return Card(
       margin: EdgeInsets.zero,
@@ -88,6 +93,40 @@ class ContainerTile extends StatelessWidget {
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: scheme.onSurfaceVariant,
                       ),
+                    ),
+                  ],
+                  if (container.isRunning && stats != null) ...[
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        _ResourceChip(
+                          icon: Icons.speed_rounded,
+                          label: 'CPU ${formatPercent(stats.cpuPercent)}',
+                          tooltip:
+                              'CPU ${formatPercent(stats.cpuPercent)} of one core',
+                        ),
+                        _ResourceChip(
+                          icon: Icons.memory_rounded,
+                          label: 'MEM ${formatPercent(stats.memoryPercent)}',
+                          tooltip:
+                              '${formatBytes(stats.memoryUsedBytes)} of '
+                              '${formatBytes(stats.memoryLimitBytes)}',
+                        ),
+                        _ResourceChip(
+                          icon: Icons.arrow_downward_rounded,
+                          label:
+                              '${formatBytes(stats.networkRxBytesPerSecond)}/s',
+                          tooltip: 'Network received',
+                        ),
+                        _ResourceChip(
+                          icon: Icons.arrow_upward_rounded,
+                          label:
+                              '${formatBytes(stats.networkTxBytesPerSecond)}/s',
+                          tooltip: 'Network sent',
+                        ),
+                      ],
                     ),
                   ],
                   if (labels.isNotEmpty) ...[
@@ -194,6 +233,48 @@ class _StateChip extends StatelessWidget {
         label,
         style: Theme.of(context).textTheme.labelSmall
             ?.copyWith(color: color, fontWeight: FontWeight.w600),
+      ),
+    );
+  }
+}
+
+class _ResourceChip extends StatelessWidget {
+  const _ResourceChip({
+    required this.icon,
+    required this.label,
+    required this.tooltip,
+  });
+
+  final IconData icon;
+  final String label;
+  final String tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Tooltip(
+      message: tooltip,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 12, color: scheme.onSurfaceVariant),
+            const SizedBox(width: 3),
+            Text(
+              label,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+                fontFamily: 'monospace',
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

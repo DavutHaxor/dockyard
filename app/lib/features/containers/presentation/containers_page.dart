@@ -131,6 +131,7 @@ class _ContainersPageState extends ConsumerState<ContainersPage> {
                       final container = filtered[index];
                       return ContainerTile(
                         container: container,
+                        stats: live.statsFor(container.id),
                         busy: live.pendingActions.contains(container.id),
                         onStart: () =>
                             _performAction(container, ContainerAction.start),

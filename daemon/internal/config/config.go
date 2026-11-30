@@ -20,6 +20,7 @@ type Config struct {
 	MetricsInterval       time.Duration
 	HistorySize           int
 	ContainerPollInterval time.Duration
+	StatsInterval         time.Duration
 	ShutdownTimeout       time.Duration
 	AllowedOrigins        []string
 }
@@ -34,6 +35,7 @@ func defaults() Config {
 		MetricsInterval:       2 * time.Second,
 		HistorySize:           150,
 		ContainerPollInterval: 5 * time.Second,
+		StatsInterval:         5 * time.Second,
 		ShutdownTimeout:       10 * time.Second,
 	}
 }
@@ -75,6 +77,9 @@ func Load() (Config, error) {
 	if cfg.ContainerPollInterval, err = durationEnv("DOCKYARD_CONTAINER_POLL_INTERVAL", cfg.ContainerPollInterval); err != nil {
 		return Config{}, err
 	}
+	if cfg.StatsInterval, err = durationEnv("DOCKYARD_STATS_INTERVAL", cfg.StatsInterval); err != nil {
+		return Config{}, err
+	}
 	if cfg.ShutdownTimeout, err = durationEnv("DOCKYARD_SHUTDOWN_TIMEOUT", cfg.ShutdownTimeout); err != nil {
 		return Config{}, err
 	}
@@ -100,6 +105,9 @@ func (c Config) validate() error {
 	}
 	if c.ContainerPollInterval < time.Second {
 		return fmt.Errorf("DOCKYARD_CONTAINER_POLL_INTERVAL must be at least 1s")
+	}
+	if c.StatsInterval < time.Second {
+		return fmt.Errorf("DOCKYARD_STATS_INTERVAL must be at least 1s")
 	}
 	if c.HistorySize < 1 {
 		return fmt.Errorf("DOCKYARD_HISTORY_SIZE must be positive")

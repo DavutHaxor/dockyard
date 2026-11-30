@@ -19,6 +19,7 @@ import (
 	"github.com/DavutHaxor/dockyard/daemon/internal/config"
 	"github.com/DavutHaxor/dockyard/daemon/internal/docker"
 	"github.com/DavutHaxor/dockyard/daemon/internal/metrics"
+	"github.com/DavutHaxor/dockyard/daemon/internal/stats"
 	"github.com/DavutHaxor/dockyard/daemon/internal/store"
 	"github.com/DavutHaxor/dockyard/daemon/internal/ws"
 )
@@ -55,6 +56,8 @@ func run() error {
 	authManager := auth.New(cfg.AdminToken, cfg.TokenTTL)
 	samples := store.New(cfg.HistorySize)
 	collector := metrics.NewCollector(cfg.ProcPath, cfg.DiskPath)
+	statsStore := stats.NewStore()
+	statsCollector := stats.NewCollector(engine)
 	hub := ws.NewHub(logger, cfg.AllowedOrigins...)
 	defer hub.Close()
 
@@ -74,10 +77,11 @@ func run() error {
 
 	go collectMetrics(ctx, logger, collector, samples, hub, cfg.MetricsInterval)
 	go watchContainers(ctx, logger, engine, hub, cfg.ContainerPollInterval)
+	go collectContainerStats(ctx, logger, statsCollector, statsStore, hub, cfg.StatsInterval)
 
 	server := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           api.New(engine, authManager, samples, hub, logger).Handler(),
+		Handler:           api.New(engine, authManager, samples, statsStore, hub, logger).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 		// WriteTimeout stays zero: WebSocket writes carry their own deadlines.
@@ -125,6 +129,34 @@ func collectMetrics(ctx context.Context, logger *slog.Logger, collector *metrics
 			}
 			samples.Add(sample)
 			hub.Broadcast("metrics", sample)
+		}
+	}
+}
+
+func collectContainerStats(ctx context.Context, logger *slog.Logger, collector *stats.Collector, statsStore *stats.Store, hub *ws.Hub, interval time.Duration) {
+	refresh := func() {
+		// Docker can take a moment per container; cap the whole pass so a
+		// stalled engine cannot block collection forever.
+		reqCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		samples, err := collector.Sample(reqCtx)
+		cancel()
+		if err != nil {
+			logger.Warn("collect container stats", "error", err)
+			return
+		}
+		statsStore.Set(samples)
+		hub.Broadcast("container_stats", samples)
+	}
+
+	refresh()
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			refresh()
 		}
 	}
 }

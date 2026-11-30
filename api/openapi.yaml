@@ -86,6 +86,23 @@ paths:
         '504':
           $ref: '#/components/responses/DockerTimeout'
 
+  /api/v1/containers/stats:
+    get:
+      tags: [Containers]
+      summary: Latest resource stats for running containers
+      description: |
+        Returns the most recent CPU, memory, and network sample per running
+        container. Samples are collected on `DOCKYARD_STATS_INTERVAL`.
+      responses:
+        '200':
+          description: Container stats snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContainerStatsList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
   /api/v1/containers/{id}/start:
     post:
       tags: [Containers]
@@ -396,6 +413,63 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Port'
+
+    ContainerStatsList:
+      type: object
+      required: [stats]
+      properties:
+        stats:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContainerStats'
+
+    ContainerStats:
+      type: object
+      required:
+        - container_id
+        - timestamp
+        - cpu_percent
+        - memory_used_bytes
+        - memory_limit_bytes
+        - memory_percent
+        - network_rx_bytes_per_second
+        - network_tx_bytes_per_second
+        - pids
+      properties:
+        container_id:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+        cpu_percent:
+          type: number
+          minimum: 0
+          description: |
+            CPU usage as a percentage of one core. Values above 100 mean the
+            container is using more than one core, matching `docker stats`.
+        memory_used_bytes:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Memory usage excluding the page cache, matching `docker stats`.
+        memory_limit_bytes:
+          type: integer
+          format: int64
+          minimum: 0
+        memory_percent:
+          type: number
+          minimum: 0
+          maximum: 100
+        network_rx_bytes_per_second:
+          type: number
+          minimum: 0
+        network_tx_bytes_per_second:
+          type: number
+          minimum: 0
+        pids:
+          type: integer
+          format: int64
+          minimum: 0
 
     Port:
       type: object

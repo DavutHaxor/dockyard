@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import '../config/settings.dart';
 import '../models/container.dart';
 import '../models/container_log_line.dart';
+import '../models/container_stats.dart';
 import '../models/metrics_sample.dart';
 import 'api_exception.dart';
 
@@ -86,6 +87,16 @@ class ApiClient {
     return raw
         .whereType<Map<String, dynamic>>()
         .map(DockerContainer.fromJson)
+        .toList(growable: false);
+  }
+
+  Future<List<ContainerStats>> containerStats() async {
+    final body = await _getJson('/api/v1/containers/stats');
+    final raw = body['stats'];
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map<String, dynamic>>()
+        .map(ContainerStats.fromJson)
         .toList(growable: false);
   }
 

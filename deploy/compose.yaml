@@ -14,6 +14,7 @@ services:
     environment:
       DOCKYARD_ADMIN_TOKEN: ${DOCKYARD_ADMIN_TOKEN:?set DOCKYARD_ADMIN_TOKEN in deploy/.env}
       DOCKYARD_METRICS_INTERVAL: ${DOCKYARD_METRICS_INTERVAL:-2s}
+      DOCKYARD_STATS_INTERVAL: ${DOCKYARD_STATS_INTERVAL:-5s}
       DOCKYARD_ALLOWED_ORIGINS: ${DOCKYARD_ALLOWED_ORIGINS:-}
       # Read the host's counters, not the container's namespaced ones.
       DOCKYARD_PROC_PATH: /host/proc

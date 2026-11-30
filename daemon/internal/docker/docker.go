@@ -42,6 +42,22 @@ type Port struct {
 	Type        string `json:"type"`
 }
 
+// ContainerStats is one raw Docker stats sample. CPU and network counters are
+// cumulative, so callers derive percentages and rates from consecutive
+// samples.
+type ContainerStats struct {
+	ContainerID string
+	Read        time.Time
+	CPUUsage    uint64
+	SystemUsage uint64
+	OnlineCPUs  uint32
+	MemoryUsage uint64
+	MemoryLimit uint64
+	NetworkRx   uint64
+	NetworkTx   uint64
+	PIDs        uint64
+}
+
 // LogOptions controls which part of a container's output is requested.
 type LogOptions struct {
 	// Tail is the number of lines to include before following.
@@ -60,6 +76,7 @@ type LogLine struct {
 // Engine is the container control surface used by the API and the watcher.
 type Engine interface {
 	List(ctx context.Context) ([]Container, error)
+	Stats(ctx context.Context, id string) (ContainerStats, error)
 	Start(ctx context.Context, id string) error
 	Stop(ctx context.Context, id string) error
 	Restart(ctx context.Context, id string) error
@@ -148,6 +165,31 @@ func (c *Client) List(ctx context.Context) ([]Container, error) {
 		containers = append(containers, item.container())
 	}
 	return containers, nil
+}
+
+// Stats returns one Docker stats sample for a container. Docker's counters
+// are cumulative; use a stats collector to turn them into percentages and
+// rates.
+func (c *Client) Stats(ctx context.Context, id string) (ContainerStats, error) {
+	if strings.TrimSpace(id) == "" {
+		return ContainerStats{}, errors.New("docker: container id is required")
+	}
+
+	resp, err := c.do(ctx, http.MethodGet, "/containers/"+url.PathEscape(id)+"/stats?stream=false")
+	if err != nil {
+		return ContainerStats{}, err
+	}
+	defer resp.Body.Close()
+
+	if err := check(resp); err != nil {
+		return ContainerStats{}, err
+	}
+
+	var raw apiStats
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&raw); err != nil {
+		return ContainerStats{}, fmt.Errorf("docker: decode container stats: %w", err)
+	}
+	return raw.stats(id), nil
 }
 
 // Start starts a stopped container.
@@ -299,6 +341,74 @@ func (c apiContainer) container() Container {
 		Status:  c.Status,
 		Created: c.Created,
 		Ports:   ports,
+	}
+}
+
+type apiStats struct {
+	Read        string      `json:"read"`
+	CPUStats    apiCPUStats `json:"cpu_stats"`
+	MemoryStats struct {
+		Usage uint64 `json:"usage"`
+		Limit uint64 `json:"limit"`
+		Stats struct {
+			Cache uint64 `json:"cache"`
+		} `json:"stats"`
+	} `json:"memory_stats"`
+	Networks map[string]struct {
+		RxBytes uint64 `json:"rx_bytes"`
+		TxBytes uint64 `json:"tx_bytes"`
+	} `json:"networks"`
+	PIDsStats struct {
+		Current uint64 `json:"current"`
+	} `json:"pids_stats"`
+}
+
+type apiCPUStats struct {
+	CPUUsage struct {
+		TotalUsage  uint64   `json:"total_usage"`
+		PercpuUsage []uint64 `json:"percpu_usage"`
+	} `json:"cpu_usage"`
+	SystemCPUUsage uint64 `json:"system_cpu_usage"`
+	OnlineCPUs     uint32 `json:"online_cpus"`
+}
+
+func (s apiStats) stats(id string) ContainerStats {
+	read := time.Now().UTC()
+	if parsed, err := time.Parse(time.RFC3339Nano, s.Read); err == nil {
+		read = parsed.UTC()
+	}
+
+	onlineCPUs := s.CPUStats.OnlineCPUs
+	if onlineCPUs == 0 {
+		onlineCPUs = uint32(len(s.CPUStats.CPUUsage.PercpuUsage))
+	}
+	if onlineCPUs == 0 {
+		onlineCPUs = 1
+	}
+
+	// Docker's CLI reports memory without the page cache.
+	usage := s.MemoryStats.Usage
+	if s.MemoryStats.Stats.Cache < usage {
+		usage -= s.MemoryStats.Stats.Cache
+	}
+
+	var rx, tx uint64
+	for _, network := range s.Networks {
+		rx += network.RxBytes
+		tx += network.TxBytes
+	}
+
+	return ContainerStats{
+		ContainerID: id,
+		Read:        read,
+		CPUUsage:    s.CPUStats.CPUUsage.TotalUsage,
+		SystemUsage: s.CPUStats.SystemCPUUsage,
+		OnlineCPUs:  onlineCPUs,
+		MemoryUsage: usage,
+		MemoryLimit: s.MemoryStats.Limit,
+		NetworkRx:   rx,
+		NetworkTx:   tx,
+		PIDs:        s.PIDsStats.Current,
 	}
 }
 

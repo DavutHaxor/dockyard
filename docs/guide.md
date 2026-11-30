@@ -69,6 +69,7 @@ curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8080/api/v1/containers
 | `DOCKYARD_METRICS_INTERVAL` | `2s` | Sampling/broadcast interval |
 | `DOCKYARD_HISTORY_SIZE` | `150` | Samples kept in memory |
 | `DOCKYARD_CONTAINER_POLL_INTERVAL` | `5s` | Container change detection |
+| `DOCKYARD_STATS_INTERVAL` | `5s` | Container CPU/memory/network sampling |
 | `DOCKYARD_PROC_PATH` | `/proc` | Host proc mount |
 | `DOCKYARD_DISK_PATH` | `/` | Filesystem to report |
 | `DOCKYARD_ALLOWED_ORIGINS` | empty | Browser origins for WebSocket |

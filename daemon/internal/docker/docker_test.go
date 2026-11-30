@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestList(t *testing.T) {
@@ -68,6 +69,74 @@ func TestList(t *testing.T) {
 	}
 	if containers[1].Ports == nil {
 		t.Error("Ports is nil, want empty slice")
+	}
+}
+
+func TestStats(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/containers/web/stats" || r.URL.Query().Get("stream") != "false" {
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL.String())
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{
+			"read": "2026-12-01T12:00:00.123456789Z",
+			"cpu_stats": {
+				"cpu_usage": {
+					"total_usage": 200000000,
+					"percpu_usage": [100000000, 100000000]
+				},
+				"system_cpu_usage": 2000000000,
+				"online_cpus": 2
+			},
+			"memory_stats": {
+				"usage": 104857600,
+				"limit": 1073741824,
+				"stats": {"cache": 10485760}
+			},
+			"networks": {
+				"eth0": {"rx_bytes": 1000, "tx_bytes": 2000},
+				"eth1": {"rx_bytes": 500, "tx_bytes": 250}
+			},
+			"pids_stats": {"current": 7}
+		}`))
+	}))
+	defer server.Close()
+
+	client := newClient(server.URL, server.Client())
+	stats, err := client.Stats(context.Background(), "web")
+	if err != nil {
+		t.Fatalf("Stats() error = %v", err)
+	}
+
+	if stats.ContainerID != "web" {
+		t.Errorf("ContainerID = %q", stats.ContainerID)
+	}
+	if stats.CPUUsage != 200000000 || stats.SystemUsage != 2000000000 {
+		t.Errorf("CPU counters = %d/%d", stats.CPUUsage, stats.SystemUsage)
+	}
+	if stats.OnlineCPUs != 2 {
+		t.Errorf("OnlineCPUs = %d", stats.OnlineCPUs)
+	}
+	if stats.MemoryUsage != 94371840 || stats.MemoryLimit != 1073741824 {
+		t.Errorf("memory = %d/%d", stats.MemoryUsage, stats.MemoryLimit)
+	}
+	if stats.NetworkRx != 1500 || stats.NetworkTx != 2250 {
+		t.Errorf("network = %d/%d", stats.NetworkRx, stats.NetworkTx)
+	}
+	if stats.PIDs != 7 {
+		t.Errorf("PIDs = %d", stats.PIDs)
+	}
+	if stats.Read != time.Date(2026, 12, 1, 12, 0, 0, 123456789, time.UTC) {
+		t.Errorf("Read = %v", stats.Read)
+	}
+}
+
+func TestStatsRequiresID(t *testing.T) {
+	client := newClient("http://docker", http.DefaultClient)
+	if _, err := client.Stats(context.Background(), " "); err == nil {
+		t.Fatal("Stats() error = nil, want error")
 	}
 }
 

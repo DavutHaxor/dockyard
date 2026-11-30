@@ -17,7 +17,7 @@ Every text frame is a JSON object:
 { "type": "metrics", "data": { } }
 ```
 
-`type` is one of `snapshot`, `metrics`, or `containers`.
+`type` is one of `snapshot`, `metrics`, `containers`, or `container_stats`.
 
 ## Events
 
@@ -53,7 +53,8 @@ reconnect does not need a separate history fetch.
       }
     },
     "history": [],
-    "containers": []
+    "containers": [],
+    "container_stats": []
   }
 }
 ```
@@ -61,7 +62,8 @@ reconnect does not need a separate history fetch.
 `metrics` is `null` until the first sample is collected. `history` is the
 in-memory window, oldest first (at most `DOCKYARD_HISTORY_SIZE` samples).
 `containers` is the same shape as `GET /api/v1/containers`; it is empty if the
-Docker Engine is unreachable.
+Docker Engine is unreachable. `container_stats` is the latest resource sample
+per running container, the same shape as `GET /api/v1/containers/stats`.
 
 ### `metrics`
 
@@ -75,11 +77,20 @@ Sent when the container list differs from the previous poll (default every 5s).
 field above. Actions such as start/stop eventually show up here when the
 watcher observes the new state.
 
+### `container_stats`
+
+Sent every `DOCKYARD_STATS_INTERVAL` (default 5s) for running containers.
+`data` is an array of `ContainerStats` objects, the same shape as
+`GET /api/v1/containers/stats`. Stats are keyed by the full container ID; the
+client should replace its previous map rather than append.
+
 ## Client behavior
 
 - Treat `snapshot` as authoritative and replace local state.
 - Keep at most the `history` window from the snapshot; append subsequent
   `metrics` events.
+- Replace the container stats map on each `container_stats` event; entries for
+  stopped or removed containers are dropped by the daemon.
 - Reconnect with exponential backoff. A new connection always begins with a
   fresh snapshot, so no events need to be replayed.
 - Slow clients may miss events: the hub drops them rather than blocking the

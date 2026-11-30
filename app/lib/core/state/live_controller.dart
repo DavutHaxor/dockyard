@@ -8,6 +8,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import '../config/settings.dart';
 import '../config/settings_controller.dart';
 import '../models/container.dart';
+import '../models/container_stats.dart';
 import '../models/metrics_sample.dart';
 import '../network/api_client.dart';
 import '../network/api_exception.dart';
@@ -97,6 +98,12 @@ class LiveController extends StateNotifier<LiveState> {
     try {
       final containers = await _api.listContainers();
       final history = await _api.metricsHistory();
+      Map<String, ContainerStats>? stats;
+      try {
+        stats = _statsById(await _api.containerStats());
+      } on ApiException {
+        // The WebSocket remains the source of live stats.
+      }
       if (_disposed) return;
 
       final isLive = state.status == LiveStatus.live;
@@ -105,6 +112,7 @@ class LiveController extends StateNotifier<LiveState> {
           configured: true,
           containers: containers,
           history: history.isEmpty ? current.history : _capHistory(history),
+          containerStats: stats ?? current.containerStats,
           lastUpdated: DateTime.now(),
           clearMessage: isLive,
         ),
@@ -189,6 +197,8 @@ class LiveController extends StateNotifier<LiveState> {
         _appendSample(MetricsSample.fromJson(data));
       } else if (type == 'containers') {
         _applyContainers(data);
+      } else if (type == 'container_stats') {
+        _applyContainerStats(data);
       }
     } catch (error) {
       // Ignore a malformed frame; the next snapshot re-syncs the client.
@@ -229,6 +239,7 @@ class LiveController extends StateNotifier<LiveState> {
         clearMessage: true,
         history: _capHistory(history),
         containers: _parseContainers(map['containers']),
+        containerStats: _parseContainerStats(map['container_stats']),
         lastUpdated: DateTime.now(),
       ),
     );
@@ -260,6 +271,19 @@ class LiveController extends StateNotifier<LiveState> {
     );
   }
 
+  void _applyContainerStats(dynamic data) {
+    _attempt = 0;
+    _update(
+      (current) => current.copyWith(
+        configured: true,
+        status: LiveStatus.live,
+        clearMessage: true,
+        containerStats: _parseContainerStats(data),
+        lastUpdated: DateTime.now(),
+      ),
+    );
+  }
+
   List<DockerContainer> _parseContainers(dynamic raw) {
     if (raw is! List) return const [];
     return raw
@@ -267,6 +291,28 @@ class LiveController extends StateNotifier<LiveState> {
         .map(DockerContainer.fromJson)
         .toList(growable: false);
   }
+
+  Map<String, ContainerStats> _parseContainerStats(dynamic raw) {
+    if (raw is! List) return const {};
+    final stats = <String, ContainerStats>{};
+    for (final item in raw) {
+      if (item is! Map<String, dynamic>) continue;
+      try {
+        final sample = ContainerStats.fromJson(item);
+        if (sample.containerId.isNotEmpty) {
+          stats[sample.containerId] = sample;
+        }
+      } catch (error) {
+        debugPrint('Dockyard container stats ignored: $error');
+      }
+    }
+    return Map.unmodifiable(stats);
+  }
+
+  Map<String, ContainerStats> _statsById(Iterable<ContainerStats> stats) =>
+      Map.unmodifiable({
+        for (final sample in stats) sample.containerId: sample,
+      });
 
   List<MetricsSample> _capHistory(List<MetricsSample> samples) {
     if (samples.length <= _maxHistory) return samples;

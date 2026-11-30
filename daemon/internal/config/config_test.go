@@ -18,6 +18,7 @@ func clearEnv(t *testing.T) {
 		"DOCKYARD_TOKEN_TTL",
 		"DOCKYARD_METRICS_INTERVAL",
 		"DOCKYARD_CONTAINER_POLL_INTERVAL",
+		"DOCKYARD_STATS_INTERVAL",
 		"DOCKYARD_SHUTDOWN_TIMEOUT",
 		"DOCKYARD_HISTORY_SIZE",
 	} {
@@ -48,6 +49,9 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.HistorySize != 150 {
 		t.Errorf("HistorySize = %d", cfg.HistorySize)
 	}
+	if cfg.StatsInterval != 5*time.Second {
+		t.Errorf("StatsInterval = %v", cfg.StatsInterval)
+	}
 }
 
 func TestLoadOverrides(t *testing.T) {
@@ -59,6 +63,7 @@ func TestLoadOverrides(t *testing.T) {
 	t.Setenv("DOCKYARD_DISK_PATH", "/host")
 	t.Setenv("DOCKYARD_TOKEN_TTL", "1h")
 	t.Setenv("DOCKYARD_METRICS_INTERVAL", "500ms")
+	t.Setenv("DOCKYARD_STATS_INTERVAL", "3s")
 	t.Setenv("DOCKYARD_HISTORY_SIZE", "60")
 	t.Setenv("DOCKYARD_ALLOWED_ORIGINS", "http://localhost:3000, https://dockyard.lan")
 
@@ -71,6 +76,9 @@ func TestLoadOverrides(t *testing.T) {
 	}
 	if cfg.TokenTTL != time.Hour || cfg.MetricsInterval != 500*time.Millisecond {
 		t.Errorf("unexpected durations: %+v", cfg)
+	}
+	if cfg.StatsInterval != 3*time.Second {
+		t.Errorf("StatsInterval = %v, want 3s", cfg.StatsInterval)
 	}
 	if len(cfg.AllowedOrigins) != 2 || cfg.AllowedOrigins[1] != "https://dockyard.lan" {
 		t.Errorf("AllowedOrigins = %v", cfg.AllowedOrigins)
@@ -101,6 +109,10 @@ func TestLoadValidation(t *testing.T) {
 		{"bad interval", func(t *testing.T) {
 			t.Setenv("DOCKYARD_ADMIN_TOKEN", "0123456789abcdef")
 			t.Setenv("DOCKYARD_METRICS_INTERVAL", "10ms")
+		}},
+		{"bad stats interval", func(t *testing.T) {
+			t.Setenv("DOCKYARD_ADMIN_TOKEN", "0123456789abcdef")
+			t.Setenv("DOCKYARD_STATS_INTERVAL", "10ms")
 		}},
 		{"bad addr", func(t *testing.T) {
 			t.Setenv("DOCKYARD_ADMIN_TOKEN", "0123456789abcdef")
