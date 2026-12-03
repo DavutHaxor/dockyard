@@ -83,13 +83,6 @@ class _LogsPageState extends ConsumerState<LogsPage> {
       subtitle: selected == null
           ? 'Inspect stdout and stderr from a container.'
           : '${selected.name} · ${selected.status}',
-      actions: [
-        IconButton.outlined(
-          tooltip: 'Refresh containers',
-          onPressed: () => _refresh(context, ref),
-          icon: const Icon(Icons.refresh_rounded),
-        ),
-      ],
       child: containers.isEmpty
           ? EmptyState(
               icon: Icons.terminal_rounded,

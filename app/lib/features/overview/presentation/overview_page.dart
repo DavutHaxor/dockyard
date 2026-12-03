@@ -47,19 +47,10 @@ class OverviewPage extends ConsumerWidget {
     }
 
     final latest = live.latest;
-    final actions = <Widget>[
-      IconButton.outlined(
-        tooltip: 'Refresh',
-        onPressed: () => _refresh(context, ref),
-        icon: const Icon(Icons.refresh_rounded),
-      ),
-    ];
-
     if (latest == null) {
       return PageScaffold(
         title: 'Overview',
         subtitle: settings.endpointLabel,
-        actions: actions,
         child: switch (live.status) {
           LiveStatus.error || LiveStatus.reconnecting => Column(
             children: [
@@ -97,7 +88,6 @@ class OverviewPage extends ConsumerWidget {
     return PageScaffold(
       title: 'Overview',
       subtitle: settings.endpointLabel,
-      actions: actions,
       child: SingleChildScrollView(
         padding: const EdgeInsets.only(bottom: 28),
         child: Column(

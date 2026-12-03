@@ -81,13 +81,6 @@ class _ContainersPageState extends ConsumerState<ContainersPage> {
       subtitle:
           '${live.runningContainers} running · '
           '${live.containers.length} total',
-      actions: [
-        IconButton.outlined(
-          tooltip: 'Refresh',
-          onPressed: () => _refresh(context),
-          icon: const Icon(Icons.refresh_rounded),
-        ),
-      ],
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
