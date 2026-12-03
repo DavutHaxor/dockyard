@@ -58,7 +58,8 @@ The Linux window starts maximized. Press `F11` to toggle fullscreen, or
   inspect a sample's timestamp and value.
 - **Events**: last 500 events in the session's in-memory timeline, including
   container starts, stops, exits, daemon disconnects, and threshold crossings.
-- **Alerts**: threshold-crossing history, retained until dismissed.
+- **Alerts**: currently stopped containers plus threshold-crossing history,
+  retained until dismissed.
 - **Settings**: server URL and admin token form with validation, a live
   connection status card, test-connection action, and token clearing.
 - Data arrives over `GET /api/v1/ws`; REST is used for snapshots, container

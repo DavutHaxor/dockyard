@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/config/session_controller.dart';
 import '../../../core/models/activity.dart';
+import '../../../core/models/container.dart';
 import '../../../core/state/live_controller.dart';
 import '../../../core/state/navigation.dart';
 import '../../../core/utils/formatters.dart';
@@ -16,19 +17,23 @@ class AlertsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final sessionId = ref.watch(activeSessionIdProvider);
     final settings = ref.watch(activeSettingsProvider);
-    final alerts = ref.watch(
-      liveControllerProvider(sessionId).select((state) => state.alerts),
-    );
+    final provider = liveControllerProvider(sessionId);
+    final containers = ref.watch(provider.select((state) => state.containers));
+    final alerts = ref.watch(provider.select((state) => state.alerts));
+    final stoppedContainers = containers
+        .where((container) => container.isStopped)
+        .toList(growable: false);
 
     return PageScaffold(
       title: 'Alerts',
-      subtitle: 'Threshold crossings stay here until dismissed.',
-      child: alerts.isEmpty
+      subtitle: 'Stopped containers and threshold alert history.',
+      child: alerts.isEmpty && stoppedContainers.isEmpty
           ? EmptyState(
               icon: Icons.notifications_none_rounded,
-              title: 'No threshold alerts',
+              title: 'No alerts',
               message: settings.isConfigured
-                  ? 'CPU, memory, or disk threshold crossings will appear here.'
+                  ? 'Stopped containers and CPU, memory, or disk threshold '
+                        'crossings will appear here.'
                   : 'Connect a daemon in Settings to monitor resource thresholds.',
               action: settings.isConfigured
                   ? null
@@ -42,20 +47,73 @@ class AlertsPage extends ConsumerWidget {
                       label: const Text('Open settings'),
                     ),
             )
-          : ListView.separated(
+          : ListView(
               padding: const EdgeInsets.only(bottom: 24),
-              itemCount: alerts.length,
-              separatorBuilder: (context, index) => const SizedBox(height: 8),
-              itemBuilder: (context, index) {
-                final alert = alerts[alerts.length - index - 1];
-                return _AlertTile(
-                  alert: alert,
-                  onDismiss: () => ref
-                      .read(liveControllerProvider(sessionId).notifier)
-                      .dismissAlert(alert.id),
-                );
-              },
+              children: [
+                if (stoppedContainers.isNotEmpty) ...[
+                  const _AlertSectionTitle(title: 'Stopped containers'),
+                  for (final container in stoppedContainers)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: _StoppedContainerTile(container: container),
+                    ),
+                ],
+                if (alerts.isNotEmpty) ...[
+                  if (stoppedContainers.isNotEmpty) const SizedBox(height: 16),
+                  const _AlertSectionTitle(title: 'Threshold history'),
+                  for (final alert in alerts.reversed)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: _AlertTile(
+                        alert: alert,
+                        onDismiss: () => ref
+                            .read(liveControllerProvider(sessionId).notifier)
+                            .dismissAlert(alert.id),
+                      ),
+                    ),
+                ],
+              ],
             ),
+    );
+  }
+}
+
+class _AlertSectionTitle extends StatelessWidget {
+  const _AlertSectionTitle({required this.title});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Text(title, style: Theme.of(context).textTheme.titleSmall),
+  );
+}
+
+class _StoppedContainerTile extends StatelessWidget {
+  const _StoppedContainerTile({required this.container});
+
+  final DockerContainer container;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: ListTile(
+        leading: Icon(Icons.stop_circle_outlined, color: scheme.tertiary),
+        title: Text('Container stopped: ${container.name}'),
+        subtitle: Text(container.status),
+        trailing: Text(
+          'Active',
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: scheme.tertiary,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
     );
   }
 }

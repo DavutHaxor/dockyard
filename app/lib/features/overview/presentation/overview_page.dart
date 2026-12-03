@@ -47,9 +47,6 @@ class OverviewPage extends ConsumerWidget {
     }
 
     final latest = live.latest;
-    final stoppedContainers = live.containers
-        .where((container) => container.isStopped)
-        .length;
     final actions = <Widget>[
       IconButton.outlined(
         tooltip: 'Refresh',
@@ -117,7 +114,6 @@ class OverviewPage extends ConsumerWidget {
               ),
             _HealthBanner(
               sample: latest,
-              stoppedContainers: stoppedContainers,
               warningThreshold: settings.warningThreshold,
               criticalThreshold: settings.criticalThreshold,
             ),
@@ -177,13 +173,11 @@ class OverviewPage extends ConsumerWidget {
 class _HealthBanner extends StatelessWidget {
   const _HealthBanner({
     required this.sample,
-    required this.stoppedContainers,
     required this.warningThreshold,
     required this.criticalThreshold,
   });
 
   final MetricsSample sample;
-  final int stoppedContainers;
   final double warningThreshold;
   final double criticalThreshold;
 
@@ -195,7 +189,6 @@ class _HealthBanner extends StatelessWidget {
       cpuPercent: sample.cpuPercent,
       memoryPercent: sample.memory.percent,
       diskPercent: sample.disk.percent,
-      stoppedContainers: stoppedContainers,
       warningThreshold: warningThreshold,
       criticalThreshold: criticalThreshold,
     );
@@ -223,7 +216,7 @@ class _HealthBanner extends StatelessWidget {
     };
 
     final detail = health.reasons.isEmpty
-        ? 'CPU, memory, disk, and containers are within normal ranges.'
+        ? 'CPU, memory, and disk are within normal ranges.'
         : health.reasons.join(' · ');
 
     return Container(

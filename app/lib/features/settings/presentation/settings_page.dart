@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -32,6 +30,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   bool _obscureServerUrl = false;
   bool _showServerUrlInMenus = DockyardSettings.defaultShowServerUrl;
   bool _saving = false;
+  bool _savingThresholds = false;
   bool _testing = false;
   _TestResult? _testResult;
 
@@ -49,14 +48,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       text: _formatThreshold(session.settings.criticalThreshold),
     );
     _showServerUrlInMenus = session.settings.showServerUrl;
-    _warningController.addListener(_saveThresholdsIfValid);
-    _criticalController.addListener(_saveThresholdsIfValid);
   }
 
   @override
   void dispose() {
-    _warningController.removeListener(_saveThresholdsIfValid);
-    _criticalController.removeListener(_saveThresholdsIfValid);
     _serverController.dispose();
     _tokenController.dispose();
     _nameController.dispose();
@@ -70,10 +65,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return PageScaffold(
       title: 'Settings',
-      subtitle: 'Connection details for this Dockyard session.',
       child: SingleChildScrollView(
         padding: const EdgeInsets.only(bottom: 28),
         child: Column(
@@ -82,9 +75,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             _SettingsSection(
               icon: Icons.lan_rounded,
               title: 'Daemon connection',
-              subtitle:
-                  'Dockyard exchanges the admin token for a short-lived '
-                  'session in the background. No login screen is involved.',
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -102,7 +92,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           decoration: InputDecoration(
                             labelText: 'Server URL',
                             hintText: 'http://192.168.1.10:8080',
-                            helperText: 'Full URL including scheme and port.',
                             prefixIcon: const Icon(Icons.link_rounded),
                             suffixIcon: IconButton(
                               tooltip: _obscureServerUrl
@@ -124,10 +113,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                         SwitchListTile.adaptive(
                           contentPadding: EdgeInsets.zero,
                           title: const Text('Show server URL in other menus'),
-                          subtitle: const Text(
-                            'When off, the daemon address is hidden on overview, '
-                            'metrics, and session tabs.',
-                          ),
                           value: _showServerUrlInMenus,
                           onChanged: _setShowServerUrlInMenus,
                         ),
@@ -173,9 +158,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     decoration: const InputDecoration(
                       labelText: 'Session name (optional)',
                       hintText: 'Home lab',
-                      helperText:
-                          'Shown on the session tab. Defaults to the daemon '
-                          'host name.',
                       prefixIcon: Icon(Icons.label_outline_rounded),
                     ),
                   ),
@@ -234,9 +216,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             _SettingsSection(
               icon: Icons.notifications_active_rounded,
               title: 'Alert thresholds',
-              subtitle:
-                  'Set when the overview banner warns about CPU, memory, and '
-                  'disk usage for this session.',
               child: Form(
                 key: _thresholdFormKey,
                 child: Column(
@@ -248,7 +227,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           controller: _warningController,
                           icon: Icons.warning_amber_rounded,
                           label: 'Warning at',
-                          helper: 'Warn at or above this usage.',
                           validator: (value) =>
                               DockyardSettings.validateWarningThreshold(
                                 value,
@@ -262,7 +240,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           controller: _criticalController,
                           icon: Icons.error_outline_rounded,
                           label: 'Critical at',
-                          helper: 'Mark critical at or above this usage.',
                           validator: (value) =>
                               DockyardSettings.validateCriticalThreshold(
                                 value,
@@ -293,11 +270,20 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       },
                     ),
                     const SizedBox(height: 12),
-                    Text(
-                      'Percentages apply to CPU, memory, and disk. The warning '
-                      'threshold must stay below the critical threshold.',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: FilledButton.icon(
+                        onPressed: _savingThresholds ? null : _saveThresholds,
+                        icon: _savingThresholds
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.save_rounded, size: 18),
+                        label: const Text('Save thresholds'),
                       ),
                     ),
                   ],
@@ -325,26 +311,13 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         .saveSettings(sessionId, current.copyWith(showServerUrl: value));
   }
 
-  void _saveThresholdsIfValid() {
+  Future<void> _saveThresholds() async {
+    FocusScope.of(context).unfocus();
+    if (!(_thresholdFormKey.currentState?.validate() ?? false)) return;
     final warning = DockyardSettings.parseThreshold(_warningController.text);
     final critical = DockyardSettings.parseThreshold(_criticalController.text);
     if (warning == null || critical == null) return;
-    if (DockyardSettings.validateWarningThreshold(
-          _warningController.text,
-          criticalThreshold: critical,
-        ) !=
-        null) {
-      return;
-    }
-    if (DockyardSettings.validateCriticalThreshold(
-          _criticalController.text,
-          warningThreshold: warning,
-        ) !=
-        null) {
-      return;
-    }
 
-    if (!mounted) return;
     final sessionId = ref.read(activeSessionIdProvider);
     final current = ref.read(sessionSettingsProvider(sessionId));
     if (current.warningThreshold == warning &&
@@ -352,8 +325,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       return;
     }
 
-    unawaited(
-      ref
+    setState(() => _savingThresholds = true);
+    try {
+      await ref
           .read(sessionControllerProvider.notifier)
           .saveSettings(
             sessionId,
@@ -361,8 +335,17 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               warningThreshold: warning,
               criticalThreshold: critical,
             ),
-          ),
-    );
+          );
+      if (!mounted) return;
+      AppSnackBar.show(
+        ScaffoldMessenger.of(context),
+        Theme.of(context),
+        kind: AppSnackKind.success,
+        message: 'Alert thresholds saved',
+      );
+    } finally {
+      if (mounted) setState(() => _savingThresholds = false);
+    }
   }
 
   Future<void> _save() async {
@@ -488,14 +471,12 @@ class _ThresholdField extends StatelessWidget {
     required this.controller,
     required this.icon,
     required this.label,
-    required this.helper,
     required this.validator,
   });
 
   final TextEditingController controller;
   final IconData icon;
   final String label;
-  final String helper;
   final FormFieldValidator<String> validator;
 
   @override
@@ -506,8 +487,6 @@ class _ThresholdField extends StatelessWidget {
       validator: validator,
       decoration: InputDecoration(
         labelText: label,
-        helperText: helper,
-        helperMaxLines: 2,
         suffixText: '%',
         prefixIcon: Icon(icon),
       ),
@@ -519,13 +498,13 @@ class _SettingsSection extends StatelessWidget {
   const _SettingsSection({
     required this.icon,
     required this.title,
-    required this.subtitle,
+    this.subtitle,
     required this.child,
   });
 
   final IconData icon;
   final String title;
-  final String subtitle;
+  final String? subtitle;
   final Widget child;
 
   @override
@@ -567,14 +546,16 @@ class _SettingsSection extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 8),
-            Text(
-              subtitle,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: scheme.onSurfaceVariant,
-                height: 1.4,
+            if (subtitle case final text?) ...[
+              const SizedBox(height: 8),
+              Text(
+                text,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                  height: 1.4,
+                ),
               ),
-            ),
+            ],
             const SizedBox(height: 20),
             child,
           ],
@@ -598,9 +579,6 @@ class _LiveStatusSection extends ConsumerWidget {
     return _SettingsSection(
       icon: Icons.sensors_rounded,
       title: 'Live connection',
-      subtitle:
-          'Updates arrive over a WebSocket and reconnect automatically when '
-          'the daemon restarts.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

@@ -79,6 +79,47 @@ void main() {
     expect(find.text('Alert thresholds'), findsOneWidget);
     expect(find.text('Warning at'), findsOneWidget);
     expect(find.text('Critical at'), findsOneWidget);
+    expect(
+      find.text(
+        'Dockyard exchanges the admin token for a short-lived session in the '
+        'background. No login screen is involved.',
+      ),
+      findsNothing,
+    );
+    expect(
+      find.text(
+        'When off, the daemon address is hidden on overview, metrics, and '
+        'session tabs.',
+      ),
+      findsNothing,
+    );
+    expect(
+      find.text('Shown on the session tab. Defaults to the daemon host name.'),
+      findsNothing,
+    );
+    expect(
+      find.text(
+        'Percentages apply to CPU, memory, and disk. The warning threshold '
+        'must stay below the critical threshold.',
+      ),
+      findsNothing,
+    );
+    expect(
+      find.text(
+        'Updates arrive over a WebSocket and reconnect automatically when '
+        'the daemon restarts.',
+      ),
+      findsNothing,
+    );
+    final saveThresholdsAlignment = tester.widget<Align>(
+      find
+          .ancestor(
+            of: find.text('Save thresholds'),
+            matching: find.byType(Align),
+          )
+          .last,
+    );
+    expect(saveThresholdsAlignment.alignment, AlignmentDirectional.centerStart);
 
     await tester.tap(_railLabel('Containers'));
     await tester.pumpAndSettle();
@@ -109,6 +150,37 @@ void main() {
     expect(
       find.text('Use a full URL, for example http://192.168.1.10:8080'),
       findsOneWidget,
+    );
+  });
+
+  testWidgets('applies alert thresholds only after confirmation', (
+    tester,
+  ) async {
+    await _pumpApp(tester);
+    await tester.tap(_railLabel('Settings'));
+    await tester.pumpAndSettle();
+
+    final warningField = find.widgetWithText(TextFormField, 'Warning at');
+    await tester.enterText(warningField, '80');
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<TextFormField>(warningField).controller?.text, '80');
+    final container = ProviderScope.containerOf(
+      tester.element(warningField),
+      listen: false,
+    );
+    expect(
+      container.read(sessionSettingsProvider('default')).warningThreshold,
+      75,
+    );
+
+    await tester.ensureVisible(find.text('Save thresholds'));
+    await tester.tap(find.text('Save thresholds'));
+    await tester.pumpAndSettle();
+
+    expect(
+      container.read(sessionSettingsProvider('default')).warningThreshold,
+      80,
     );
   });
 
