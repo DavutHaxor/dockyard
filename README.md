@@ -21,7 +21,7 @@ export DOCKYARD_ADMIN_TOKEN="$(openssl rand -hex 32)"
 go run ./cmd/dockyardd
 ```
 
-It listens on `:8080`. Metrics work without Docker; container routes return
+It listens on `127.0.0.1:8080` by default. Metrics work without Docker; container routes return
 `502` until the socket is available.
 
 ## Run the desktop client

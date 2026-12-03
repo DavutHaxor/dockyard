@@ -116,7 +116,7 @@ class DockyardSettings {
         !uri.hasScheme ||
         (uri.scheme != 'http' && uri.scheme != 'https') ||
         uri.host.isEmpty) {
-      return 'Use a full URL, for example http://192.168.1.10:8080';
+      return 'Use a full URL, for example https://dockyard.example.com';
     }
     if (uri.hasQuery || uri.hasFragment) {
       return 'Remove the query string and fragment from the URL.';

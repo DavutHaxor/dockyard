@@ -93,6 +93,10 @@ func run() error {
 	serverErr := make(chan error, 1)
 	go func() {
 		logger.Info("dockyardd listening", "addr", cfg.Addr)
+		if cfg.TLSCertFile != "" {
+			serverErr <- server.ListenAndServeTLS(cfg.TLSCertFile, cfg.TLSKeyFile)
+			return
+		}
 		serverErr <- server.ListenAndServe()
 	}()
 
@@ -267,7 +271,7 @@ func watchDockerEvents(ctx context.Context, logger *slog.Logger, engine docker.E
 func runHealthcheck() int {
 	addr := os.Getenv("DOCKYARD_ADDR")
 	if addr == "" {
-		addr = ":8080"
+		addr = "127.0.0.1:8080"
 	}
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
@@ -278,17 +282,11 @@ func runHealthcheck() int {
 		host = "127.0.0.1"
 	}
 
-	target := "http://" + net.JoinHostPort(host, port) + "/healthz"
-	client := &http.Client{Timeout: 3 * time.Second}
-	resp, err := client.Get(target)
+	conn, err := net.DialTimeout("tcp", net.JoinHostPort(host, port), 3*time.Second)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "healthcheck:", err)
 		return 1
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		fmt.Fprintf(os.Stderr, "healthcheck: unexpected status %d\n", resp.StatusCode)
-		return 1
-	}
+	_ = conn.Close()
 	return 0
 }

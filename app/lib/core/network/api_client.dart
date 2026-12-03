@@ -187,10 +187,9 @@ class ApiClient {
     }
   }
 
-  /// WebSocket URL with the session token as a query parameter. The daemon
-  /// accepts this form because browser clients cannot set upgrade headers.
-  Uri webSocketUri(String token) {
-    final httpUri = _uri('/api/v1/ws', query: {'token': token});
+  /// WebSocket URL. The session token is sent in the Authorization header.
+  Uri webSocketUri() {
+    final httpUri = _uri('/api/v1/ws');
     return httpUri.replace(scheme: httpUri.scheme == 'https' ? 'wss' : 'ws');
   }
 

@@ -389,7 +389,7 @@ class _AddSessionDialogState extends State<_AddSessionDialog> {
                 validator: DockyardSettings.validateServerUrl,
                 decoration: const InputDecoration(
                   labelText: 'Server URL',
-                  hintText: 'http://192.168.1.10:8080',
+                  hintText: 'https://dockyard.example.com',
                   helperText:
                       'Leave the URL and token blank to create an empty '
                       'session you can configure later.',

@@ -21,8 +21,11 @@ container routes answer `502` until the socket comes back.
 | Variable | Default | Notes |
 | --- | --- | --- |
 | `DOCKYARD_ADMIN_TOKEN` | required | Minimum 16 characters |
-| `DOCKYARD_ADDR` | `:8080` | `host:port` |
-| `DOCKYARD_DOCKER_HOST` | `DOCKER_HOST`, then `unix:///var/run/docker.sock` | `unix://`, `tcp://`, `http://`, `https://` |
+| `DOCKYARD_ADDR` | `127.0.0.1:8080` | Non-loopback listeners require TLS unless `DOCKYARD_ALLOW_INSECURE_HTTP_BIND` is explicitly enabled |
+| `DOCKYARD_TLS_CERT_FILE` | empty | TLS certificate; must be set with `DOCKYARD_TLS_KEY_FILE` |
+| `DOCKYARD_TLS_KEY_FILE` | empty | TLS private key; must be set with `DOCKYARD_TLS_CERT_FILE` |
+| `DOCKYARD_ALLOW_INSECURE_HTTP_BIND` | `false` | Explicitly allow non-loopback HTTP; Compose sets this only while publishing on host loopback |
+| `DOCKYARD_DOCKER_HOST` | `DOCKER_HOST`, then `unix:///var/run/docker.sock` | `unix://` or verified `https://` only |
 | `DOCKYARD_TOKEN_TTL` | `12h` | Session lifetime |
 | `DOCKYARD_METRICS_INTERVAL` | `2s` | Minimum `250ms` |
 | `DOCKYARD_HISTORY_SIZE` | `150` | In-memory ring size |
@@ -43,6 +46,11 @@ container routes answer `502` until the socket comes back.
 - `GET /api/v1/containers/{id}/logs` — tail or follow stdout/stderr as NDJSON
 - `GET /api/v1/metrics`, `GET /api/v1/metrics/history`
 - `GET /api/v1/ws` — `snapshot`, `metrics`, `containers`, `container_stats` events
+- `POST /api/v1/auth/ws-ticket` — exchange an authenticated session for a one-use browser WebSocket ticket
+
+The daemon listens on loopback by default. For remote access, keep the daemon
+on loopback behind a TLS-terminating reverse proxy, or configure its TLS
+certificate and key. Do not expose plaintext HTTP publicly.
 
 The full contract lives in [`../api/`](../api/).
 

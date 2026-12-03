@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"regexp"
 	"runtime/debug"
 	"strconv"
@@ -36,23 +37,25 @@ var containerRef = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
 
 // Server wires the HTTP layer to the daemon's dependencies.
 type Server struct {
-	engine docker.Engine
-	auth   *auth.Manager
-	store  *store.Store
-	stats  *stats.Store
-	hub    *ws.Hub
-	logger *slog.Logger
+	engine  docker.Engine
+	auth    *auth.Manager
+	store   *store.Store
+	stats   *stats.Store
+	hub     *ws.Hub
+	logger  *slog.Logger
+	tickets *websocketTicketStore
 }
 
 // New creates an API server.
 func New(engine docker.Engine, authManager *auth.Manager, sampleStore *store.Store, statsStore *stats.Store, hub *ws.Hub, logger *slog.Logger) *Server {
 	return &Server{
-		engine: engine,
-		auth:   authManager,
-		store:  sampleStore,
-		stats:  statsStore,
-		hub:    hub,
-		logger: logger,
+		engine:  engine,
+		auth:    authManager,
+		store:   sampleStore,
+		stats:   statsStore,
+		hub:     hub,
+		logger:  logger,
+		tickets: newWebSocketTicketStore(),
 	}
 }
 
@@ -61,6 +64,7 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.handleHealth)
 	mux.HandleFunc("POST /api/v1/auth/login", s.handleLogin)
+	mux.Handle("POST /api/v1/auth/ws-ticket", s.authenticated(http.HandlerFunc(s.handleWebSocketTicket)))
 
 	mux.Handle("GET /api/v1/containers", s.authenticated(http.HandlerFunc(s.handleListContainers)))
 	mux.Handle("GET /api/v1/containers/stats", s.authenticated(http.HandlerFunc(s.handleListContainerStats)))
@@ -71,7 +75,7 @@ func (s *Server) Handler() http.Handler {
 
 	mux.Handle("GET /api/v1/metrics", s.authenticated(http.HandlerFunc(s.handleMetrics)))
 	mux.Handle("GET /api/v1/metrics/history", s.authenticated(http.HandlerFunc(s.handleMetricsHistory)))
-	mux.Handle("GET /api/v1/ws", s.authenticated(http.HandlerFunc(s.handleWebSocket)))
+	mux.Handle("GET /api/v1/ws", s.authenticatedWebSocket(http.HandlerFunc(s.handleWebSocket)))
 
 	return s.recoverer(s.securityHeaders(s.logRequests(mux)))
 }
@@ -110,6 +114,32 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"token":      session,
+		"expires_at": expiresAt.UTC(),
+	})
+}
+
+func (s *Server) handleWebSocketTicket(w http.ResponseWriter, r *http.Request) {
+	origin := r.Header.Get("Origin")
+	parsedOrigin, err := url.Parse(origin)
+	if err != nil ||
+		(parsedOrigin.Scheme != "http" && parsedOrigin.Scheme != "https") ||
+		parsedOrigin.Host == "" ||
+		parsedOrigin.User != nil ||
+		parsedOrigin.Path != "" ||
+		parsedOrigin.RawQuery != "" ||
+		parsedOrigin.Fragment != "" {
+		writeError(w, http.StatusBadRequest, "invalid_origin", "a valid Origin header is required")
+		return
+	}
+
+	ticket, expiresAt, err := s.tickets.issue(origin)
+	if err != nil {
+		s.logger.Error("issue websocket ticket", "error", err)
+		writeError(w, http.StatusServiceUnavailable, "ticket_unavailable", "could not issue a WebSocket ticket")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ticket":     ticket,
 		"expires_at": expiresAt.UTC(),
 	})
 }
@@ -293,6 +323,21 @@ func (s *Server) authenticated(next http.Handler) http.Handler {
 			return
 		}
 		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) authenticatedWebSocket(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		token := bearerToken(r)
+		if token != "" && s.auth.Verify(token) == nil {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if token == "" && s.tickets.consume(r.URL.Query().Get("ticket"), r.Header.Get("Origin")) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		writeError(w, http.StatusUnauthorized, "unauthorized", "missing or invalid session token")
 	})
 }
 

@@ -253,14 +253,14 @@ void main() {
     expect(lines.last.isStderr, isTrue);
   });
 
-  test('builds WebSocket URIs for http and https with path prefixes', () {
+  test('builds WebSocket URIs without putting credentials in the URL', () {
     final httpApi = ApiClient(
       settings: _settings(url: 'http://daemon.test:8080/dockyard/'),
     );
     addTearDown(httpApi.close);
     expect(
-      httpApi.webSocketUri('abc'),
-      Uri.parse('ws://daemon.test:8080/dockyard/api/v1/ws?token=abc'),
+      httpApi.webSocketUri(),
+      Uri.parse('ws://daemon.test:8080/dockyard/api/v1/ws'),
     );
 
     final httpsApi = ApiClient(
@@ -268,8 +268,8 @@ void main() {
     );
     addTearDown(httpsApi.close);
     expect(
-      httpsApi.webSocketUri('abc'),
-      Uri.parse('wss://daemon.test:8443/dockyard/api/v1/ws?token=abc'),
+      httpsApi.webSocketUri(),
+      Uri.parse('wss://daemon.test:8443/dockyard/api/v1/ws'),
     );
   });
 }

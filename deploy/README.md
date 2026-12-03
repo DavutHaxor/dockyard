@@ -49,9 +49,10 @@ The root filesystem is read-only, all capabilities are dropped, and
 
 ### Exposing it
 
-The port is published on `127.0.0.1` by default. Keep it there until a TLS
-reverse proxy is in front. Set `DOCKYARD_BIND=0.0.0.0` only when the proxy runs
-elsewhere on the host or another machine, and firewall the port.
+The Compose port is pinned to `127.0.0.1`. Run a TLS-terminating reverse proxy
+on the same host for remote access; do not publish the plaintext daemon port
+directly to the network. For a remote proxy, run the daemon with its TLS
+certificate and key configured rather than exposing the Compose HTTP port.
 
 Caddy example (not yet a compose service):
 
@@ -87,7 +88,7 @@ sudo usermod -aG docker dockyard
 sudo mkdir -p /etc/dockyard
 sudo cp deploy/.env.example /etc/dockyard/dockyard.env
 sudo chmod 0600 /etc/dockyard/dockyard.env
-# Edit /etc/dockyard/dockyard.env: set the token, remove DOCKER_GID/DOCKYARD_BIND.
+# Edit /etc/dockyard/dockyard.env: set the token and Docker socket group.
 
 sudo cp deploy/systemd/dockyard.service /etc/systemd/system/
 sudo systemctl daemon-reload

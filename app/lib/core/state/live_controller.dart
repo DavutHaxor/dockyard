@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../config/session_controller.dart';
@@ -77,7 +78,10 @@ class LiveController extends StateNotifier<LiveState> {
       final token = await _api.sessionToken();
       if (_disposed || generation != _generation) return;
 
-      final channel = WebSocketChannel.connect(_api.webSocketUri(token));
+      final channel = IOWebSocketChannel.connect(
+        _api.webSocketUri(),
+        headers: {'Authorization': 'Bearer $token'},
+      );
       await channel.ready.timeout(const Duration(seconds: 10));
       if (_disposed || generation != _generation) {
         unawaited(channel.sink.close());

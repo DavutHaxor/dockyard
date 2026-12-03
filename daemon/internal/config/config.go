@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"net"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -13,6 +14,9 @@ import (
 type Config struct {
 	Addr                  string
 	AdminToken            string
+	TLSCertFile           string
+	TLSKeyFile            string
+	AllowInsecureHTTPBind bool
 	TokenTTL              time.Duration
 	DockerHost            string
 	ProcPath              string
@@ -27,7 +31,7 @@ type Config struct {
 
 func defaults() Config {
 	return Config{
-		Addr:                  ":8080",
+		Addr:                  "127.0.0.1:8080",
 		TokenTTL:              12 * time.Hour,
 		DockerHost:            "unix:///var/run/docker.sock",
 		ProcPath:              "/proc",
@@ -43,10 +47,13 @@ func defaults() Config {
 // Load reads configuration from DOCKYARD_* environment variables.
 func Load() (Config, error) {
 	cfg := defaults()
+	var err error
 
 	if v := os.Getenv("DOCKYARD_ADDR"); v != "" {
 		cfg.Addr = v
 	}
+	cfg.TLSCertFile = strings.TrimSpace(os.Getenv("DOCKYARD_TLS_CERT_FILE"))
+	cfg.TLSKeyFile = strings.TrimSpace(os.Getenv("DOCKYARD_TLS_KEY_FILE"))
 	cfg.AdminToken = strings.TrimSpace(os.Getenv("DOCKYARD_ADMIN_TOKEN"))
 	if v := os.Getenv("DOCKYARD_DOCKER_HOST"); v != "" {
 		cfg.DockerHost = v
@@ -66,8 +73,13 @@ func Load() (Config, error) {
 			}
 		}
 	}
+	if v := os.Getenv("DOCKYARD_ALLOW_INSECURE_HTTP_BIND"); v != "" {
+		cfg.AllowInsecureHTTPBind, err = strconv.ParseBool(v)
+		if err != nil {
+			return Config{}, fmt.Errorf("DOCKYARD_ALLOW_INSECURE_HTTP_BIND: %w", err)
+		}
+	}
 
-	var err error
 	if cfg.TokenTTL, err = durationEnv("DOCKYARD_TOKEN_TTL", cfg.TokenTTL); err != nil {
 		return Config{}, err
 	}
@@ -112,8 +124,17 @@ func (c Config) validate() error {
 	if c.HistorySize < 1 {
 		return fmt.Errorf("DOCKYARD_HISTORY_SIZE must be positive")
 	}
-	if _, _, err := net.SplitHostPort(c.Addr); err != nil {
+	host, _, err := net.SplitHostPort(c.Addr)
+	if err != nil {
 		return fmt.Errorf("DOCKYARD_ADDR: %w", err)
+	}
+	if (c.TLSCertFile == "") != (c.TLSKeyFile == "") {
+		return fmt.Errorf("DOCKYARD_TLS_CERT_FILE and DOCKYARD_TLS_KEY_FILE must be set together")
+	}
+	if !isLoopbackHost(host) && c.TLSCertFile == "" && !c.AllowInsecureHTTPBind {
+		return fmt.Errorf(
+			"DOCKYARD_ADDR must bind to loopback unless TLS certificate and key are configured",
+		)
 	}
 	if err := validateDockerHost(c.DockerHost); err != nil {
 		return fmt.Errorf("DOCKYARD_DOCKER_HOST: %w", err)
@@ -127,11 +148,23 @@ func validateDockerHost(host string) error {
 		if strings.TrimPrefix(host, "unix://") == "" {
 			return fmt.Errorf("unix socket path is empty")
 		}
-	case strings.HasPrefix(host, "tcp://"), strings.HasPrefix(host, "http://"), strings.HasPrefix(host, "https://"):
+	case strings.HasPrefix(host, "https://"):
+		parsed, err := url.Parse(host)
+		if err != nil || parsed.Hostname() == "" || parsed.User != nil {
+			return fmt.Errorf("invalid HTTPS Docker host %q", host)
+		}
 	default:
-		return fmt.Errorf("unsupported scheme in %q (use unix://, tcp://, http:// or https://)", host)
+		return fmt.Errorf("unsupported or insecure scheme in %q (use unix:// or https://)", host)
 	}
 	return nil
+}
+
+func isLoopbackHost(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 func durationEnv(key string, def time.Duration) (time.Duration, error) {

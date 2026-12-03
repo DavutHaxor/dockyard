@@ -119,14 +119,13 @@ func IsNotFound(err error) bool {
 	return errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound
 }
 
-// Client speaks the Docker Engine API over a Unix socket or TCP.
+// Client speaks the Docker Engine API over a Unix socket or verified HTTPS.
 type Client struct {
 	httpClient *http.Client
 	baseURL    string
 }
 
-// New creates a client for hosts such as unix:///var/run/docker.sock or
-// tcp://127.0.0.1:2375.
+// New creates a client for a Unix socket or an HTTPS Docker endpoint.
 func New(host string) (*Client, error) {
 	switch {
 	case strings.HasPrefix(host, "unix://"):
@@ -144,14 +143,15 @@ func New(host string) (*Client, error) {
 		}
 		return newClient("http://docker", &http.Client{Transport: transport}), nil
 
-	case strings.HasPrefix(host, "tcp://"):
-		return newClient("http://"+strings.TrimPrefix(host, "tcp://"), &http.Client{}), nil
-
-	case strings.HasPrefix(host, "http://"), strings.HasPrefix(host, "https://"):
+	case strings.HasPrefix(host, "https://"):
+		parsed, err := url.Parse(host)
+		if err != nil || parsed.Hostname() == "" || parsed.User != nil {
+			return nil, fmt.Errorf("docker: invalid HTTPS host %q", host)
+		}
 		return newClient(strings.TrimRight(host, "/"), &http.Client{}), nil
 
 	default:
-		return nil, fmt.Errorf("docker: unsupported host %q", host)
+		return nil, fmt.Errorf("docker: unsupported or insecure host %q (use unix:// or https://)", host)
 	}
 }
 

@@ -10,6 +10,9 @@ func clearEnv(t *testing.T) {
 	for _, key := range []string{
 		"DOCKYARD_ADDR",
 		"DOCKYARD_ADMIN_TOKEN",
+		"DOCKYARD_TLS_CERT_FILE",
+		"DOCKYARD_TLS_KEY_FILE",
+		"DOCKYARD_ALLOW_INSECURE_HTTP_BIND",
 		"DOCKYARD_DOCKER_HOST",
 		"DOCKER_HOST",
 		"DOCKYARD_PROC_PATH",
@@ -34,8 +37,8 @@ func TestLoadDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	if cfg.Addr != ":8080" {
-		t.Errorf("Addr = %q, want :8080", cfg.Addr)
+	if cfg.Addr != "127.0.0.1:8080" {
+		t.Errorf("Addr = %q, want 127.0.0.1:8080", cfg.Addr)
 	}
 	if cfg.DockerHost != "unix:///var/run/docker.sock" {
 		t.Errorf("DockerHost = %q", cfg.DockerHost)
@@ -58,7 +61,7 @@ func TestLoadOverrides(t *testing.T) {
 	clearEnv(t)
 	t.Setenv("DOCKYARD_ADMIN_TOKEN", "0123456789abcdef")
 	t.Setenv("DOCKYARD_ADDR", "127.0.0.1:9000")
-	t.Setenv("DOCKYARD_DOCKER_HOST", "tcp://127.0.0.1:2375")
+	t.Setenv("DOCKYARD_DOCKER_HOST", "https://docker.example:2376")
 	t.Setenv("DOCKYARD_PROC_PATH", "/host/proc")
 	t.Setenv("DOCKYARD_DISK_PATH", "/host")
 	t.Setenv("DOCKYARD_TOKEN_TTL", "1h")
@@ -71,7 +74,7 @@ func TestLoadOverrides(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	if cfg.Addr != "127.0.0.1:9000" || cfg.DockerHost != "tcp://127.0.0.1:2375" {
+	if cfg.Addr != "127.0.0.1:9000" || cfg.DockerHost != "https://docker.example:2376" {
 		t.Errorf("unexpected addr/docker host: %+v", cfg)
 	}
 	if cfg.TokenTTL != time.Hour || cfg.MetricsInterval != 500*time.Millisecond {
@@ -122,6 +125,27 @@ func TestLoadValidation(t *testing.T) {
 			t.Setenv("DOCKYARD_ADMIN_TOKEN", "0123456789abcdef")
 			t.Setenv("DOCKYARD_DOCKER_HOST", "ssh://server")
 		}},
+		{"plaintext docker host", func(t *testing.T) {
+			t.Setenv("DOCKYARD_ADMIN_TOKEN", "0123456789abcdef")
+			t.Setenv("DOCKYARD_DOCKER_HOST", "tcp://docker.example:2375")
+		}},
+		{"plaintext HTTP docker host", func(t *testing.T) {
+			t.Setenv("DOCKYARD_ADMIN_TOKEN", "0123456789abcdef")
+			t.Setenv("DOCKYARD_DOCKER_HOST", "http://docker.example:2375")
+		}},
+		{"public HTTP listener without TLS", func(t *testing.T) {
+			t.Setenv("DOCKYARD_ADMIN_TOKEN", "0123456789abcdef")
+			t.Setenv("DOCKYARD_ADDR", "0.0.0.0:8080")
+		}},
+		{"invalid insecure listener opt-in", func(t *testing.T) {
+			t.Setenv("DOCKYARD_ADMIN_TOKEN", "0123456789abcdef")
+			t.Setenv("DOCKYARD_ALLOW_INSECURE_HTTP_BIND", "yes")
+		}},
+		{"incomplete TLS configuration", func(t *testing.T) {
+			t.Setenv("DOCKYARD_ADMIN_TOKEN", "0123456789abcdef")
+			t.Setenv("DOCKYARD_ADDR", "0.0.0.0:8080")
+			t.Setenv("DOCKYARD_TLS_CERT_FILE", "/cert.pem")
+		}},
 	}
 
 	for _, tt := range tests {
@@ -132,5 +156,36 @@ func TestLoadValidation(t *testing.T) {
 				t.Fatal("Load() error = nil, want error")
 			}
 		})
+	}
+}
+
+func TestLoadAllowsLoopbackBoundDeploymentOverride(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("DOCKYARD_ADMIN_TOKEN", "0123456789abcdef")
+	t.Setenv("DOCKYARD_ADDR", "0.0.0.0:8080")
+	t.Setenv("DOCKYARD_ALLOW_INSECURE_HTTP_BIND", "true")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if !cfg.AllowInsecureHTTPBind {
+		t.Fatal("AllowInsecureHTTPBind = false, want true")
+	}
+}
+
+func TestLoadAllowsPublicTLSListener(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("DOCKYARD_ADMIN_TOKEN", "0123456789abcdef")
+	t.Setenv("DOCKYARD_ADDR", "0.0.0.0:8443")
+	t.Setenv("DOCKYARD_TLS_CERT_FILE", "/cert.pem")
+	t.Setenv("DOCKYARD_TLS_KEY_FILE", "/key.pem")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.TLSCertFile != "/cert.pem" || cfg.TLSKeyFile != "/key.pem" {
+		t.Fatalf("TLS files = %q, %q", cfg.TLSCertFile, cfg.TLSKeyFile)
 	}
 }

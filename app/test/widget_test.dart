@@ -148,7 +148,7 @@ void main() {
     await tester.tap(find.text('Save settings'));
     await tester.pumpAndSettle();
     expect(
-      find.text('Use a full URL, for example http://192.168.1.10:8080'),
+      find.text('Use a full URL, for example https://dockyard.example.com'),
       findsOneWidget,
     );
   });

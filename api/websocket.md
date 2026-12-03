@@ -1,10 +1,13 @@
 # WebSocket protocol
 
-Connect to `GET /api/v1/ws` and authenticate with either:
+Connect to `GET /api/v1/ws` and authenticate using one of these methods:
 
-- `Authorization: Bearer <session-jwt>` (desktop clients), or
-- `?token=<session-jwt>` (browser clients, which cannot set headers during the
-  upgrade).
+- Desktop clients send `Authorization: Bearer <session-jwt>` during the
+  upgrade.
+- Browser clients first request `POST /api/v1/auth/ws-ticket` with the JWT in
+  the Authorization header, then connect with the returned `?ticket=...`.
+  Tickets expire after 30 seconds, are bound to the request's `Origin`, and
+  can be used once. Never put a session JWT in the WebSocket URL.
 
 The connection is server-to-client only. Messages sent by the client are
 ignored; commands stay on REST so they are easy to retry and reason about.

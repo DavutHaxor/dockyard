@@ -17,7 +17,8 @@ fvm flutter run -d linux
 ```
 
 On first launch, open **Settings** in the left rail and enter the daemon URL
-(for example `http://192.168.1.10:8080`) and the admin token. Choose **Test
+(for example `https://dockyard.example.com`, or `http://127.0.0.1:8080` for a
+local daemon) and the admin token. Choose **Test
 connection** or **Save settings**. The session and live WebSocket connection
 run in the background.
 
@@ -75,8 +76,10 @@ curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8080/api/v1/containers
 | Variable | Default | Description |
 | --- | --- | --- |
 | `DOCKYARD_ADMIN_TOKEN` | required | Login secret, at least 16 characters |
-| `DOCKYARD_ADDR` | `:8080` | HTTP listen address |
-| `DOCKYARD_DOCKER_HOST` | `DOCKER_HOST` or `unix:///var/run/docker.sock` | Engine socket |
+| `DOCKYARD_ADDR` | `127.0.0.1:8080` | Non-loopback listeners require TLS unless insecure binding is explicitly enabled |
+| `DOCKYARD_TLS_CERT_FILE` / `DOCKYARD_TLS_KEY_FILE` | empty | TLS certificate and key; set both to enable HTTPS |
+| `DOCKYARD_ALLOW_INSECURE_HTTP_BIND` | `false` | Explicit opt-in for non-loopback HTTP; only use behind a trusted, loopback-bound deployment |
+| `DOCKYARD_DOCKER_HOST` | `DOCKER_HOST` or `unix:///var/run/docker.sock` | Unix socket or verified HTTPS Engine endpoint |
 | `DOCKYARD_TOKEN_TTL` | `12h` | Session JWT lifetime |
 | `DOCKYARD_METRICS_INTERVAL` | `2s` | Sampling/broadcast interval |
 | `DOCKYARD_HISTORY_SIZE` | `150` | Samples kept in memory |
@@ -86,6 +89,10 @@ curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8080/api/v1/containers
 | `DOCKYARD_DISK_PATH` | `/` | Filesystem to report |
 | `DOCKYARD_ALLOWED_ORIGINS` | empty | Browser origins for WebSocket |
 | `DOCKYARD_SHUTDOWN_TIMEOUT` | `10s` | Graceful shutdown budget |
+
+For remote access, keep the daemon on loopback behind a TLS-terminating reverse
+proxy, or configure the daemon's TLS certificate and key. Do not expose
+plaintext HTTP publicly.
 
 ## Development
 

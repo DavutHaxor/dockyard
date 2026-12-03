@@ -73,6 +73,23 @@ func TestList(t *testing.T) {
 	}
 }
 
+func TestNewRejectsPlaintextRemoteHosts(t *testing.T) {
+	for _, host := range []string{
+		"tcp://docker.example:2375",
+		"http://docker.example:2375",
+	} {
+		t.Run(host, func(t *testing.T) {
+			if _, err := New(host); err == nil {
+				t.Fatalf("New(%q) error = nil, want insecure transport rejection", host)
+			}
+		})
+	}
+
+	if _, err := New("https://docker.example:2376"); err != nil {
+		t.Fatalf("New(https://...) error = %v", err)
+	}
+}
+
 func TestEvents(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/events" {

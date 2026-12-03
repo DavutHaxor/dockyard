@@ -91,7 +91,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           validator: DockyardSettings.validateServerUrl,
                           decoration: InputDecoration(
                             labelText: 'Server URL',
-                            hintText: 'http://192.168.1.10:8080',
+                            hintText: 'https://dockyard.example.com',
                             prefixIcon: const Icon(Icons.link_rounded),
                             suffixIcon: IconButton(
                               tooltip: _obscureServerUrl

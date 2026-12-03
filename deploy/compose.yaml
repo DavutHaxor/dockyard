@@ -9,9 +9,12 @@ services:
     container_name: dockyard
     restart: unless-stopped
     ports:
-      # Keep this on loopback until a TLS-terminating proxy is in front of it.
-      - "${DOCKYARD_BIND:-127.0.0.1}:${DOCKYARD_PORT:-8080}:8080"
+      - "127.0.0.1:${DOCKYARD_PORT:-8080}:8080"
     environment:
+      # Bind inside the container; Compose publishes only on host loopback.
+      DOCKYARD_ADDR: 0.0.0.0:8080
+      # Safe only while the host-side published port stays loopback-bound.
+      DOCKYARD_ALLOW_INSECURE_HTTP_BIND: "true"
       DOCKYARD_ADMIN_TOKEN: ${DOCKYARD_ADMIN_TOKEN:?set DOCKYARD_ADMIN_TOKEN in deploy/.env}
       DOCKYARD_METRICS_INTERVAL: ${DOCKYARD_METRICS_INTERVAL:-2s}
       DOCKYARD_STATS_INTERVAL: ${DOCKYARD_STATS_INTERVAL:-5s}

@@ -455,11 +455,13 @@ func TestWebSocketSnapshot(t *testing.T) {
 	server, _ := newTestServerWithStats(t, engine, statsStore, metrics.Sample{CPUPercent: 5})
 	token := login(t, server)
 
-	wsURL := "ws" + strings.TrimPrefix(server.URL, "http") + "/api/v1/ws?token=" + url.QueryEscape(token)
+	wsURL := "ws" + strings.TrimPrefix(server.URL, "http") + "/api/v1/ws"
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	conn, _, err := websocket.Dial(ctx, wsURL, nil)
+	conn, _, err := websocket.Dial(ctx, wsURL, &websocket.DialOptions{
+		HTTPHeader: http.Header{"Authorization": {"Bearer " + token}},
+	})
 	if err != nil {
 		t.Fatalf("websocket dial: %v", err)
 	}
@@ -512,5 +514,84 @@ func TestWebSocketRequiresAuth(t *testing.T) {
 	}
 	if resp == nil || resp.StatusCode != http.StatusUnauthorized {
 		t.Errorf("status = %v, want 401", resp)
+	}
+}
+
+func TestWebSocketRejectsJWTInQuery(t *testing.T) {
+	server, _ := newTestServer(t, &fakeEngine{})
+	token := login(t, server)
+	wsURL := "ws" + strings.TrimPrefix(server.URL, "http") + "/api/v1/ws?token=" + url.QueryEscape(token)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	conn, resp, err := websocket.Dial(ctx, wsURL, nil)
+	if err == nil {
+		conn.CloseNow()
+		t.Fatal("websocket dial with query JWT succeeded")
+	}
+	if resp == nil || resp.StatusCode != http.StatusUnauthorized {
+		t.Errorf("status = %v, want 401", resp)
+	}
+}
+
+func TestWebSocketTicketIsOriginBoundAndSingleUse(t *testing.T) {
+	server, _ := newTestServer(t, &fakeEngine{})
+	token := login(t, server)
+
+	req, err := http.NewRequest(http.MethodPost, server.URL+"/api/v1/auth/ws-ticket", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Origin", server.URL)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("ticket status = %d, want 200", resp.StatusCode)
+	}
+	var body struct {
+		Ticket string `json:"ticket"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Ticket == "" {
+		t.Fatal("ticket is empty")
+	}
+
+	wsURL := "ws" + strings.TrimPrefix(server.URL, "http") +
+		"/api/v1/ws?ticket=" + url.QueryEscape(body.Ticket)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	_, wrongOriginResp, err := websocket.Dial(ctx, wsURL, &websocket.DialOptions{
+		HTTPHeader: http.Header{"Origin": {"https://attacker.example"}},
+	})
+	if err == nil {
+		t.Fatal("ticket accepted with a different Origin")
+	}
+	if wrongOriginResp == nil || wrongOriginResp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("wrong-origin status = %v, want 401", wrongOriginResp)
+	}
+
+	conn, _, err := websocket.Dial(ctx, wsURL, &websocket.DialOptions{
+		HTTPHeader: http.Header{"Origin": {server.URL}},
+	})
+	if err != nil {
+		t.Fatalf("websocket dial with ticket: %v", err)
+	}
+	conn.CloseNow()
+
+	_, replayResp, err := websocket.Dial(ctx, wsURL, &websocket.DialOptions{
+		HTTPHeader: http.Header{"Origin": {server.URL}},
+	})
+	if err == nil {
+		t.Fatal("used ticket was accepted a second time")
+	}
+	if replayResp == nil || replayResp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("replay status = %v, want 401", replayResp)
 	}
 }

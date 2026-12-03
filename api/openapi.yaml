@@ -68,6 +68,34 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /api/v1/auth/ws-ticket:
+    post:
+      tags: [Auth]
+      summary: Issue a one-time WebSocket ticket for browser clients
+      description: |
+        Requires a valid session JWT and an Origin header. The returned ticket
+        is valid for 30 seconds, can be used once, and is bound to that Origin.
+      responses:
+        '200':
+          description: A short-lived WebSocket ticket.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ticket, expires_at]
+                properties:
+                  ticket:
+                    type: string
+                  expires_at:
+                    type: string
+                    format: date-time
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          description: A ticket could not be issued.
+
   /api/v1/containers:
     get:
       tags: [Containers]
@@ -258,12 +286,13 @@ paths:
         then `metrics` on every sample and `containers` whenever the container
         list changes. See `websocket.md` for the message format.
 
-        Desktop clients can send the usual Authorization header. Browser
-        clients, which cannot set headers during the upgrade, may pass the
-        session as `?token=`.
+        Desktop clients send the session JWT in the Authorization header.
+        Browser clients first request a short-lived, origin-bound ticket from
+        `POST /api/v1/auth/ws-ticket`, then pass that single-use ticket as
+        `?ticket=`.
       security:
         - bearerAuth: []
-        - sessionQuery: []
+        - sessionTicketQuery: []
       responses:
         '101':
           description: Switching to WebSocket.
@@ -276,11 +305,11 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-    sessionQuery:
+    sessionTicketQuery:
       type: apiKey
       in: query
-      name: token
-      description: Session JWT for browser WebSocket clients.
+      name: ticket
+      description: Single-use, 30-second, origin-bound WebSocket ticket.
 
   parameters:
     ContainerID:
