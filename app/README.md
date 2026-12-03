@@ -15,8 +15,8 @@ exponential backoff.
 
 ## Running
 
-The SDK is pinned with FVM (`app/.fvmrc`). Always prefix Flutter commands with
-`fvm`:
+Flutter is pinned to **3.50.1** with FVM (`app/.fvmrc`). Always prefix Flutter
+commands with `fvm`:
 
 ```bash
 fvm flutter pub get
@@ -32,6 +32,9 @@ fvm install
 On first launch, open **Settings**, enter the daemon URL and admin token, then
 save. The Overview page links to Settings until a token is configured. To monitor
 another daemon, use the **+** button after the last session tab.
+
+The Linux window starts fullscreen. Press `F11` to toggle fullscreen, or
+`Escape` to leave it.
 
 ## What the app does
 

@@ -8,7 +8,7 @@ Detailed setup, configuration, and development notes for Dockyard.
 ## Client setup
 
 Flutter is managed with [FVM](https://fvm.app/). Always use `fvm flutter`,
-never bare `flutter`. The SDK is pinned in `app/.fvmrc`.
+never bare `flutter`. The SDK is pinned to **3.50.1** in `app/.fvmrc`.
 
 ```bash
 cd app
@@ -32,6 +32,9 @@ over the tab strip.
 Use **Containers → Logs** on any container, or open the **Logs** section and
 pick a container there. Running containers stream new output; stopped
 containers show a snapshot.
+
+The Linux window opens fullscreen. Press `F11` to toggle fullscreen, or `Escape`
+to leave it.
 
 The admin token is stored in the desktop app's local preferences. Use a
 dedicated strong token and keep the daemon on a trusted network or behind TLS.

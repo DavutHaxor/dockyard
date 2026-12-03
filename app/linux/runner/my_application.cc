@@ -1,6 +1,7 @@
 #include "my_application.h"
 
 #include <flutter_linux/flutter_linux.h>
+#include <gdk/gdkkeysyms.h>
 #ifdef GDK_WINDOWING_X11
 #include <gdk/gdkx.h>
 #endif
@@ -17,6 +18,32 @@ G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 // Called when first Flutter frame received.
 static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
+}
+
+// F11 toggles fullscreen; Escape leaves it when already fullscreen.
+static gboolean my_application_key_press(GtkWidget* widget, GdkEventKey* event,
+                                         gpointer user_data) {
+  if (event->keyval != GDK_KEY_F11 && event->keyval != GDK_KEY_Escape) {
+    return FALSE;
+  }
+
+  GdkWindow* gdk_window = gtk_widget_get_window(widget);
+  if (gdk_window == nullptr) {
+    return FALSE;
+  }
+
+  const gboolean is_fullscreen =
+      (gdk_window_get_state(gdk_window) & GDK_WINDOW_STATE_FULLSCREEN) != 0;
+  if (event->keyval == GDK_KEY_Escape && !is_fullscreen) {
+    return FALSE;
+  }
+
+  if (is_fullscreen) {
+    gtk_window_unfullscreen(GTK_WINDOW(widget));
+  } else {
+    gtk_window_fullscreen(GTK_WINDOW(widget));
+  }
+  return TRUE;
 }
 
 // Implements GApplication::activate.
@@ -53,6 +80,9 @@ static void my_application_activate(GApplication* application) {
   }
 
   gtk_window_set_default_size(window, 1280, 720);
+  gtk_window_fullscreen(window);
+  g_signal_connect(window, "key-press-event",
+                   G_CALLBACK(my_application_key_press), nullptr);
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(
