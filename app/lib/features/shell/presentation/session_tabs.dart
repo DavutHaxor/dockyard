@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/config/session.dart';
 import '../../../core/config/session_controller.dart';
@@ -101,23 +101,14 @@ class _SessionTabsState extends ConsumerState<SessionTabs> {
                               ),
                             ),
                           ),
+                        _AddSessionButton(
+                          onPressed: () => _addSession(context),
+                        ),
                       ],
                     ),
                   ),
                 ),
               ),
-            ),
-          ),
-          VerticalDivider(
-            width: 1,
-            color: scheme.outlineVariant.withValues(alpha: 0.5),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: IconButton(
-              tooltip: 'New session (daemon)',
-              onPressed: () => _addSession(context),
-              icon: const Icon(Icons.add_rounded),
             ),
           ),
         ],
@@ -268,6 +259,47 @@ class _SessionTab extends ConsumerWidget {
                   else
                     const SizedBox(width: 4),
                 ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AddSessionButton extends StatelessWidget {
+  const _AddSessionButton({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
+    return Padding(
+      padding: const EdgeInsets.only(right: 4),
+      child: Tooltip(
+        message: 'New session (daemon)',
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: onPressed,
+            borderRadius: BorderRadius.circular(10),
+            child: Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerLow.withValues(alpha: 0.3),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: scheme.outlineVariant.withValues(alpha: 0.45),
+                ),
+              ),
+              child: Icon(
+                Icons.add_rounded,
+                size: 20,
+                color: scheme.onSurfaceVariant,
               ),
             ),
           ),

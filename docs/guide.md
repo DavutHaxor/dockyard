@@ -21,8 +21,8 @@ On first launch, open **Settings** in the left rail and enter the daemon URL
 connection** or **Save settings**. The session and live WebSocket connection
 run in the background.
 
-To monitor more than one daemon, press **+** at the right of the session tab
-strip. Every tab keeps its own metrics/container WebSocket alive, so switching
+To monitor more than one daemon, press **+** just after the last session tab.
+Every tab keeps its own metrics/container WebSocket alive, so switching
 tabs does not reconnect or lose history. Container log streams pause while a
 tab is hidden and resume when you return. `Ctrl+1`–`Ctrl+9` select the first
 nine tabs, `Ctrl+0` selects the tenth, and `Ctrl+Tab` / `Ctrl+Shift+Tab` cycle.

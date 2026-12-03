@@ -31,7 +31,7 @@ fvm install
 
 On first launch, open **Settings**, enter the daemon URL and admin token, then
 save. The Overview page links to Settings until a token is configured. To monitor
-another daemon, use the **+** button at the right of the session tab strip.
+another daemon, use the **+** button after the last session tab.
 
 ## What the app does
 

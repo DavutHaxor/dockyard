@@ -55,6 +55,7 @@ make app-build      # Linux desktop bundle
 
 - [docs/guide.md](docs/guide.md) — client setup, API, configuration, development, roadmap
 - [docs/layout.md](docs/layout.md) — repository layout and architecture
+- [app/README.md](app/README.md) — application
 - [api/README.md](api/README.md) — API contract
 - [deploy/README.md](deploy/README.md) — deployment and security
 - [docs/adr/](docs/adr/) — design decisions

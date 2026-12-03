@@ -2,10 +2,10 @@ import 'dart:convert';
 
 import 'package:dockyard/app.dart';
 import 'package:dockyard/core/config/session_controller.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 String _sessionsJson(List<String> names) => jsonEncode({
