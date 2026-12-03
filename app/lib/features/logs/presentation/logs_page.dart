@@ -13,11 +13,38 @@ import '../../../shared/widgets/app_snack_bar.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../../shared/widgets/page_scaffold.dart';
 
-class LogsPage extends ConsumerWidget {
+class LogsPage extends ConsumerStatefulWidget {
   const LogsPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<LogsPage> createState() => _LogsPageState();
+}
+
+class _LogsPageState extends ConsumerState<LogsPage> {
+  final _searchController = TextEditingController();
+  final Map<String, String> _searchByContainer = {};
+  String? _searchContainerId;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _syncSearchController(String? containerId) {
+    if (_searchContainerId == containerId) return;
+    _searchContainerId = containerId;
+    final text = containerId == null
+        ? ''
+        : (_searchByContainer[containerId] ?? '');
+    _searchController.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final sessionId = ref.watch(activeSessionIdProvider);
     final settings = ref.watch(activeSettingsProvider);
 
@@ -46,6 +73,10 @@ class LogsPage extends ConsumerWidget {
     final containers = live.containers;
     final selectedId = ref.watch(selectedLogContainerProvider(sessionId));
     final selected = _findContainer(containers, selectedId);
+    _syncSearchController(selected?.id);
+    final searchQuery = selected == null
+        ? ''
+        : (_searchByContainer[selected.id] ?? '');
 
     return PageScaffold(
       title: 'Logs',
@@ -79,17 +110,48 @@ class LogsPage extends ConsumerWidget {
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _ContainerSelector(
-                  containers: containers,
-                  selectedId: selected?.id,
-                  onChanged: (id) =>
-                      ref
-                              .read(
-                                selectedLogContainerProvider(sessionId)
-                                    .notifier,
-                              )
-                              .state =
-                          id,
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _ContainerSelector(
+                        containers: containers,
+                        selectedId: selected?.id,
+                        onChanged: (id) =>
+                            ref
+                                    .read(
+                                      selectedLogContainerProvider(sessionId)
+                                          .notifier,
+                                    )
+                                    .state =
+                                id,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _LogSearchField(
+                          controller: _searchController,
+                          enabled: selected != null,
+                          onChanged: (value) {
+                            final id = selected?.id;
+                            if (id == null) return;
+                            setState(() {
+                              if (value.isEmpty) {
+                                _searchByContainer.remove(id);
+                              } else {
+                                _searchByContainer[id] = value;
+                              }
+                            });
+                          },
+                          onClear: () {
+                            final id = selected?.id;
+                            if (id == null) return;
+                            _searchController.clear();
+                            setState(() => _searchByContainer.remove(id));
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 16),
                 Expanded(
@@ -105,6 +167,7 @@ class LogsPage extends ConsumerWidget {
                           key: ValueKey('$sessionId:${selected.id}'),
                           sessionId: sessionId,
                           container: selected,
+                          searchQuery: searchQuery,
                         ),
                 ),
               ],
@@ -165,6 +228,7 @@ class _ContainerSelector extends StatelessWidget {
           prefixIcon: const Icon(Icons.inventory_2_outlined, size: 20),
           isDense: true,
           filled: true,
+          visualDensity: VisualDensity.compact,
           fillColor: scheme.surfaceContainerLow,
         ),
         child: DropdownButtonHideUnderline(
@@ -191,15 +255,69 @@ class _ContainerSelector extends StatelessWidget {
   }
 }
 
+class _LogSearchField extends StatelessWidget {
+  const _LogSearchField({
+    required this.controller,
+    required this.enabled,
+    required this.onChanged,
+    required this.onClear,
+  });
+
+  final TextEditingController controller;
+  final bool enabled;
+  final ValueChanged<String> onChanged;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: controller,
+      builder: (context, value, _) {
+        final hasText = value.text.isNotEmpty;
+        return TextField(
+          controller: controller,
+          enabled: enabled,
+          expands: true,
+          minLines: null,
+          maxLines: null,
+          onChanged: onChanged,
+          decoration: InputDecoration(
+            labelText: 'Search logs',
+            hintText: 'Filter by text',
+            prefixIcon: IconButton(
+              tooltip: hasText ? 'Clear search' : 'Search logs',
+              onPressed: hasText ? onClear : null,
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(minWidth: 0, minHeight: 0),
+              padding: EdgeInsets.zero,
+              icon: Icon(
+                hasText ? Icons.close_rounded : Icons.search_rounded,
+                size: 20,
+              ),
+            ),
+            isDense: true,
+            filled: true,
+            fillColor: scheme.surfaceContainerLow,
+          ),
+        );
+      },
+    );
+  }
+}
+
 class _LogViewer extends ConsumerStatefulWidget {
   const _LogViewer({
     super.key,
     required this.sessionId,
     required this.container,
+    this.searchQuery = '',
   });
 
   final String sessionId;
   final DockerContainer container;
+  final String searchQuery;
 
   @override
   ConsumerState<_LogViewer> createState() => _LogViewerState();
@@ -226,6 +344,21 @@ class _LogViewerState extends ConsumerState<_LogViewer> {
   }
 
   @override
+  void didUpdateWidget(covariant _LogViewer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.searchQuery != widget.searchQuery) {
+      if (widget.searchQuery.isEmpty) {
+        _jumpToBottom();
+      } else {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || !_scroll.hasClients) return;
+          _scroll.jumpTo(0);
+        });
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final follow = widget.container.isRunning;
     final request = (
@@ -235,6 +368,16 @@ class _LogViewerState extends ConsumerState<_LogViewer> {
     );
     final provider = logsControllerProvider(request);
     final logs = ref.watch(provider);
+    final query = widget.searchQuery.trim();
+    final searching = query.isNotEmpty;
+    final visibleLines = searching
+        ? logs.lines
+              .where(
+                (line) =>
+                    line.message.toLowerCase().contains(query.toLowerCase()),
+              )
+              .toList(growable: false)
+        : logs.lines;
 
     ref.listen<LogsState>(provider, (previous, next) {
       final previousLength = previous?.lines.length ?? 0;
@@ -297,8 +440,11 @@ class _LogViewerState extends ConsumerState<_LogViewer> {
                   ),
                 ),
                 Text(
-                  '${logs.lines.length} '
-                  '${logs.lines.length == 1 ? 'line' : 'lines'}',
+                  searching
+                      ? '${visibleLines.length} '
+                            '${visibleLines.length == 1 ? 'match' : 'matches'}'
+                      : '${logs.lines.length} '
+                            '${logs.lines.length == 1 ? 'line' : 'lines'}',
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
@@ -334,9 +480,14 @@ class _LogViewerState extends ConsumerState<_LogViewer> {
             child: Stack(
               children: [
                 Positioned.fill(
-                  child: _LogBody(logs: logs, scroll: _scroll),
+                  child: _LogBody(
+                    logs: logs,
+                    lines: visibleLines,
+                    scroll: _scroll,
+                    searchQuery: query,
+                  ),
                 ),
-                if (!_atBottom && logs.lines.isNotEmpty)
+                if (!_atBottom && visibleLines.isNotEmpty)
                   Positioned(
                     right: 16,
                     bottom: 16,
@@ -407,17 +558,51 @@ class _LogViewerState extends ConsumerState<_LogViewer> {
 }
 
 class _LogBody extends StatelessWidget {
-  const _LogBody({required this.logs, required this.scroll});
+  const _LogBody({
+    required this.logs,
+    required this.lines,
+    required this.scroll,
+    required this.searchQuery,
+  });
 
   final LogsState logs;
+  final List<ContainerLogLine> lines;
   final ScrollController scroll;
+  final String searchQuery;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final searching = searchQuery.trim().isNotEmpty;
 
-    if (logs.lines.isEmpty) {
+    if (lines.isEmpty) {
+      if (searching && logs.lines.isNotEmpty) {
+        return Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.search_off_rounded,
+                  size: 28,
+                  color: scheme.onSurfaceVariant,
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'No matching log lines',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+
       final (icon, message, showProgress) = switch (logs.status) {
         LogsStatus.error || LogsStatus.reconnecting => (
           Icons.cloud_off_rounded,
@@ -476,8 +661,9 @@ class _LogBody extends StatelessWidget {
         child: ListView.builder(
           controller: scroll,
           padding: const EdgeInsets.fromLTRB(14, 10, 18, 18),
-          itemCount: logs.lines.length,
-          itemBuilder: (context, index) => _LogLineRow(line: logs.lines[index]),
+          itemCount: lines.length,
+          itemBuilder: (context, index) =>
+              _LogLineRow(line: lines[index], searchQuery: searchQuery),
         ),
       ),
     );
@@ -485,15 +671,20 @@ class _LogBody extends StatelessWidget {
 }
 
 class _LogLineRow extends StatelessWidget {
-  const _LogLineRow({required this.line});
+  const _LogLineRow({required this.line, required this.searchQuery});
 
   final ContainerLogLine line;
+  final String searchQuery;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final time = line.time;
+    final baseColor = line.isStderr ? scheme.error : scheme.onSurface;
+    final highlightColor = theme.brightness == Brightness.dark
+        ? Colors.amber.shade700.withValues(alpha: 0.45)
+        : Colors.amber.shade200.withValues(alpha: 0.8);
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 1),
@@ -505,11 +696,11 @@ class _LogLineRow extends StatelessWidget {
                 text: '${formatClock(time)}  ',
                 style: TextStyle(color: scheme.onSurfaceVariant),
               ),
-            TextSpan(
-              text: line.message,
-              style: TextStyle(
-                color: line.isStderr ? scheme.error : scheme.onSurface,
-              ),
+            ..._highlightedSpans(
+              line.message,
+              searchQuery,
+              baseColor: baseColor,
+              highlightColor: highlightColor,
             ),
           ],
         ),
@@ -520,6 +711,71 @@ class _LogLineRow extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  List<InlineSpan> _highlightedSpans(
+    String text,
+    String query, {
+    required Color baseColor,
+    required Color highlightColor,
+  }) {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) {
+      return [
+        TextSpan(
+          text: text,
+          style: TextStyle(color: baseColor),
+        ),
+      ];
+    }
+
+    final lowerText = text.toLowerCase();
+    final lowerQuery = trimmed.toLowerCase();
+    final spans = <InlineSpan>[];
+    var start = 0;
+
+    while (true) {
+      final index = lowerText.indexOf(lowerQuery, start);
+      if (index < 0) {
+        if (start < text.length) {
+          spans.add(
+            TextSpan(
+              text: text.substring(start),
+              style: TextStyle(color: baseColor),
+            ),
+          );
+        }
+        break;
+      }
+      if (index > start) {
+        spans.add(
+          TextSpan(
+            text: text.substring(start, index),
+            style: TextStyle(color: baseColor),
+          ),
+        );
+      }
+      spans.add(
+        TextSpan(
+          text: text.substring(index, index + trimmed.length),
+          style: TextStyle(
+            color: baseColor,
+            backgroundColor: highlightColor,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      );
+      start = index + trimmed.length;
+    }
+
+    return spans.isEmpty
+        ? [
+            TextSpan(
+              text: text,
+              style: TextStyle(color: baseColor),
+            ),
+          ]
+        : spans;
   }
 }
 
