@@ -86,6 +86,7 @@ abstract final class AppTheme {
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
+        width: 420,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
       scrollbarTheme: ScrollbarThemeData(

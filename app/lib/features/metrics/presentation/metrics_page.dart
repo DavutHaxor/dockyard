@@ -9,6 +9,7 @@ import '../../../core/state/live_state.dart';
 import '../../../core/state/navigation.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/utils/metric_window.dart';
+import '../../../shared/widgets/app_snack_bar.dart';
 import '../../../shared/widgets/connection_banner.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../../shared/widgets/page_scaffold.dart';
@@ -165,11 +166,17 @@ class _MetricsPageState extends ConsumerState<MetricsPage> {
 
   Future<void> _refresh(BuildContext context, WidgetRef ref) async {
     final messenger = ScaffoldMessenger.of(context);
+    final theme = Theme.of(context);
     final sessionId = ref.read(activeSessionIdProvider);
     try {
       await ref.read(liveControllerProvider(sessionId).notifier).refresh();
-    } catch (error) {
-      messenger.showSnackBar(SnackBar(content: Text(error.toString())));
+    } catch (_) {
+      AppSnackBar.show(
+        messenger,
+        theme,
+        kind: AppSnackKind.error,
+        message: 'Couldn’t refresh metrics',
+      );
     }
   }
 }

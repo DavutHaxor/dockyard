@@ -22,7 +22,11 @@ HostHealthAssessment assessHostHealth({
   required double memoryPercent,
   required double diskPercent,
   required int stoppedContainers,
+  double warningThreshold = hostHealthWarningThreshold,
+  double criticalThreshold = hostHealthCriticalThreshold,
 }) {
+  assert(warningThreshold < criticalThreshold);
+
   final metrics = [
     ('CPU', cpuPercent),
     ('Memory', memoryPercent),
@@ -33,9 +37,9 @@ HostHealthAssessment assessHostHealth({
   final warning = <String>[];
   for (final (name, value) in metrics) {
     if (!value.isFinite) continue;
-    if (value >= hostHealthCriticalThreshold) {
+    if (value >= criticalThreshold) {
       critical.add('$name at ${formatPercent(value)}');
-    } else if (value >= hostHealthWarningThreshold) {
+    } else if (value >= warningThreshold) {
       warning.add('$name at ${formatPercent(value)}');
     }
   }

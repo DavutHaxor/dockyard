@@ -9,6 +9,7 @@ import '../../../core/state/live_state.dart';
 import '../../../core/state/navigation.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/utils/host_health.dart';
+import '../../../shared/widgets/app_snack_bar.dart';
 import '../../../shared/widgets/connection_banner.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../../shared/widgets/metric_tile.dart';
@@ -114,7 +115,12 @@ class OverviewPage extends ConsumerWidget {
                     .read(liveControllerProvider(sessionId).notifier)
                     .retry,
               ),
-            _HealthBanner(sample: latest, stoppedContainers: stoppedContainers),
+            _HealthBanner(
+              sample: latest,
+              stoppedContainers: stoppedContainers,
+              warningThreshold: settings.warningThreshold,
+              criticalThreshold: settings.criticalThreshold,
+            ),
             const SizedBox(height: 20),
             const _SectionHeader(title: 'Live metrics'),
             const SizedBox(height: 12),
@@ -153,20 +159,33 @@ class OverviewPage extends ConsumerWidget {
 
   Future<void> _refresh(BuildContext context, WidgetRef ref) async {
     final messenger = ScaffoldMessenger.of(context);
+    final theme = Theme.of(context);
     final sessionId = ref.read(activeSessionIdProvider);
     try {
       await ref.read(liveControllerProvider(sessionId).notifier).refresh();
-    } catch (error) {
-      messenger.showSnackBar(SnackBar(content: Text(error.toString())));
+    } catch (_) {
+      AppSnackBar.show(
+        messenger,
+        theme,
+        kind: AppSnackKind.error,
+        message: 'Couldn’t refresh overview',
+      );
     }
   }
 }
 
 class _HealthBanner extends StatelessWidget {
-  const _HealthBanner({required this.sample, required this.stoppedContainers});
+  const _HealthBanner({
+    required this.sample,
+    required this.stoppedContainers,
+    required this.warningThreshold,
+    required this.criticalThreshold,
+  });
 
   final MetricsSample sample;
   final int stoppedContainers;
+  final double warningThreshold;
+  final double criticalThreshold;
 
   @override
   Widget build(BuildContext context) {
@@ -177,6 +196,8 @@ class _HealthBanner extends StatelessWidget {
       memoryPercent: sample.memory.percent,
       diskPercent: sample.disk.percent,
       stoppedContainers: stoppedContainers,
+      warningThreshold: warningThreshold,
+      criticalThreshold: criticalThreshold,
     );
 
     final (color, icon, title) = switch (health.level) {

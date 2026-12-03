@@ -444,15 +444,30 @@ final apiClientProvider = Provider.autoDispose.family<ApiClient, String>((
   ref,
   sessionId,
 ) {
-  final settings = ref.watch(sessionSettingsProvider(sessionId));
-  final client = ApiClient(settings: settings);
+  final connection = ref.watch(
+    sessionSettingsProvider(sessionId)
+        .select((s) => (s.normalizedServerUrl, s.adminToken)),
+  );
+  final client = ApiClient(
+    settings: DockyardSettings(
+      serverUrl: connection.$1,
+      adminToken: connection.$2,
+    ),
+  );
   ref.onDispose(client.close);
   return client;
 });
 
 final liveControllerProvider = StateNotifierProvider.autoDispose
     .family<LiveController, LiveState, String>((ref, sessionId) {
-      final settings = ref.watch(sessionSettingsProvider(sessionId));
+      final connection = ref.watch(
+        sessionSettingsProvider(sessionId)
+            .select((s) => (s.normalizedServerUrl, s.adminToken)),
+      );
+      final settings = DockyardSettings(
+        serverUrl: connection.$1,
+        adminToken: connection.$2,
+      );
       final api = ref.watch(apiClientProvider(sessionId));
       final controller = LiveController(api, settings);
       controller.start();

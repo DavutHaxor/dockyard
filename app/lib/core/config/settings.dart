@@ -1,11 +1,24 @@
 class DockyardSettings {
-  const DockyardSettings({required this.serverUrl, required this.adminToken});
+  const DockyardSettings({
+    required this.serverUrl,
+    required this.adminToken,
+    this.warningThreshold = defaultWarningThreshold,
+    this.criticalThreshold = defaultCriticalThreshold,
+  });
 
   static const defaultServerUrl = 'http://127.0.0.1:8080';
   static const minTokenLength = 16;
+  static const defaultWarningThreshold = 75.0;
+  static const defaultCriticalThreshold = 90.0;
 
   final String serverUrl;
   final String adminToken;
+
+  /// Host resource percentage at which the overview starts warning.
+  final double warningThreshold;
+
+  /// Host resource percentage at which the overview turns critical.
+  final double criticalThreshold;
 
   bool get isConfigured =>
       normalizedServerUrl.isNotEmpty && adminToken.trim().isNotEmpty;
@@ -21,13 +34,67 @@ class DockyardSettings {
   DockyardSettings normalized() => DockyardSettings(
     serverUrl: normalizedServerUrl,
     adminToken: adminToken.trim(),
+    warningThreshold: warningThreshold,
+    criticalThreshold: criticalThreshold,
   );
 
-  DockyardSettings copyWith({String? serverUrl, String? adminToken}) =>
-      DockyardSettings(
-        serverUrl: serverUrl ?? this.serverUrl,
-        adminToken: adminToken ?? this.adminToken,
-      );
+  DockyardSettings copyWith({
+    String? serverUrl,
+    String? adminToken,
+    double? warningThreshold,
+    double? criticalThreshold,
+  }) => DockyardSettings(
+    serverUrl: serverUrl ?? this.serverUrl,
+    adminToken: adminToken ?? this.adminToken,
+    warningThreshold: warningThreshold ?? this.warningThreshold,
+    criticalThreshold: criticalThreshold ?? this.criticalThreshold,
+  );
+
+  /// Reads a stored percentage, falling back to [fallback] when the value is
+  /// missing or outside a usable range.
+  static double readThreshold(Object? raw, double fallback) {
+    if (raw is num && raw.isFinite) {
+      final value = raw.toDouble();
+      if (value > 0 && value <= 100) return value;
+    }
+    return fallback;
+  }
+
+  static double? parseThreshold(String? value) {
+    var raw = value?.trim() ?? '';
+    if (raw.endsWith('%')) {
+      raw = raw.substring(0, raw.length - 1).trim();
+    }
+    return double.tryParse(raw);
+  }
+
+  static String? validateWarningThreshold(
+    String? value, {
+    double? criticalThreshold,
+  }) {
+    final threshold = parseThreshold(value);
+    if (threshold == null || threshold < 1 || threshold >= 100) {
+      return 'Enter a percentage between 1 and 99.';
+    }
+    if (criticalThreshold != null && threshold >= criticalThreshold) {
+      return 'Must be lower than the critical threshold.';
+    }
+    return null;
+  }
+
+  static String? validateCriticalThreshold(
+    String? value, {
+    double? warningThreshold,
+  }) {
+    final threshold = parseThreshold(value);
+    if (threshold == null || threshold <= 0 || threshold > 100) {
+      return 'Enter a percentage between 1 and 100.';
+    }
+    if (warningThreshold != null && threshold <= warningThreshold) {
+      return 'Must be higher than the warning threshold.';
+    }
+    return null;
+  }
 
   static String? validateServerUrl(String? value) {
     final raw = value?.trim() ?? '';

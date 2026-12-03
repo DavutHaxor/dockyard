@@ -9,6 +9,7 @@ import '../../../core/config/session_controller.dart';
 import '../../../core/config/settings.dart';
 import '../../../core/state/live_controller.dart';
 import '../../../core/state/live_state.dart';
+import '../../../shared/widgets/app_snack_bar.dart';
 import '../../../shared/widgets/status_pill.dart';
 
 /// Browser-style session tabs. Every tab owns an independent daemon
@@ -165,12 +166,16 @@ class _SessionTabsState extends ConsumerState<SessionTabs> {
     );
     if (draft == null || !mounted) return;
 
-    final session = await ref
+    await ref
         .read(sessionControllerProvider.notifier)
         .add(settings: draft.settings, name: draft.name);
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('Added ${session.displayName}.')));
+    AppSnackBar.show(
+      ScaffoldMessenger.of(context),
+      Theme.of(context),
+      kind: AppSnackKind.success,
+      message: 'Session added',
+    );
   }
 }
 

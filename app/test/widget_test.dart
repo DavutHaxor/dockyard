@@ -74,6 +74,9 @@ void main() {
     expect(find.text('Daemon connection'), findsOneWidget);
     expect(find.text('Server URL'), findsOneWidget);
     expect(find.text('Admin token'), findsOneWidget);
+    expect(find.text('Alert thresholds'), findsOneWidget);
+    expect(find.text('Warning at'), findsOneWidget);
+    expect(find.text('Critical at'), findsOneWidget);
 
     await tester.tap(_railLabel('Containers'));
     await tester.pumpAndSettle();

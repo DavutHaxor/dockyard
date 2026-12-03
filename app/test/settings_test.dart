@@ -72,5 +72,57 @@ void main() {
       expect(cleared.adminToken, isEmpty);
       expect(cleared.isConfigured, isFalse);
     });
+
+    test('uses sensible alert thresholds by default', () {
+      const settings = DockyardSettings(
+        serverUrl: 'http://example.test:8080',
+        adminToken: '0123456789abcdef',
+      );
+
+      expect(settings.warningThreshold, 75);
+      expect(settings.criticalThreshold, 90);
+    });
+
+    test('validates alert thresholds', () {
+      expect(
+        DockyardSettings.validateWarningThreshold('74', criticalThreshold: 90),
+        isNull,
+      );
+      expect(
+        DockyardSettings.validateWarningThreshold('0'),
+        contains('between 1 and 99'),
+      );
+      expect(
+        DockyardSettings.validateWarningThreshold('95', criticalThreshold: 90),
+        contains('lower than the critical'),
+      );
+      expect(
+        DockyardSettings.validateCriticalThreshold('90', warningThreshold: 75),
+        isNull,
+      );
+      expect(DockyardSettings.validateCriticalThreshold('100'), isNull);
+      expect(
+        DockyardSettings.validateCriticalThreshold('75', warningThreshold: 75),
+        contains('higher than the warning'),
+      );
+      expect(
+        DockyardSettings.validateCriticalThreshold('abc'),
+        contains('between 1 and 100'),
+      );
+    });
+
+    test('copyWith keeps custom thresholds', () {
+      const settings = DockyardSettings(
+        serverUrl: 'http://example.test:8080',
+        adminToken: '0123456789abcdef',
+        warningThreshold: 60,
+        criticalThreshold: 85,
+      );
+
+      final renamed = settings.copyWith(adminToken: '');
+
+      expect(renamed.warningThreshold, 60);
+      expect(renamed.criticalThreshold, 85);
+    });
   });
 }

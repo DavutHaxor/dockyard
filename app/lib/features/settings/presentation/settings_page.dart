@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -6,6 +8,7 @@ import '../../../core/config/settings.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/state/live_controller.dart';
 import '../../../core/state/live_state.dart';
+import '../../../shared/widgets/app_snack_bar.dart';
 import '../../../shared/widgets/page_scaffold.dart';
 import '../../../shared/widgets/status_pill.dart';
 
@@ -18,9 +21,12 @@ class SettingsPage extends ConsumerStatefulWidget {
 
 class _SettingsPageState extends ConsumerState<SettingsPage> {
   final _formKey = GlobalKey<FormState>();
+  final _thresholdFormKey = GlobalKey<FormState>();
   late final TextEditingController _serverController;
   late final TextEditingController _tokenController;
   late final TextEditingController _nameController;
+  late final TextEditingController _warningController;
+  late final TextEditingController _criticalController;
 
   bool _obscureToken = true;
   bool _saving = false;
@@ -34,18 +40,34 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     _serverController = TextEditingController(text: session.settings.serverUrl);
     _tokenController = TextEditingController(text: session.settings.adminToken);
     _nameController = TextEditingController(text: session.name);
+    _warningController = TextEditingController(
+      text: _formatThreshold(session.settings.warningThreshold),
+    );
+    _criticalController = TextEditingController(
+      text: _formatThreshold(session.settings.criticalThreshold),
+    );
+    _warningController.addListener(_saveThresholdsIfValid);
+    _criticalController.addListener(_saveThresholdsIfValid);
   }
 
   @override
   void dispose() {
+    _warningController.removeListener(_saveThresholdsIfValid);
+    _criticalController.removeListener(_saveThresholdsIfValid);
     _serverController.dispose();
     _tokenController.dispose();
     _nameController.dispose();
+    _warningController.dispose();
+    _criticalController.dispose();
     super.dispose();
   }
 
+  static String _formatThreshold(double value) =>
+      value == value.roundToDouble() ? value.toStringAsFixed(0) : '$value';
+
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return PageScaffold(
       title: 'Settings',
       subtitle: 'Connection details for this Dockyard session.',
@@ -180,6 +202,80 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               ),
             ),
             const SizedBox(height: 16),
+            _SettingsSection(
+              icon: Icons.notifications_active_rounded,
+              title: 'Alert thresholds',
+              subtitle:
+                  'Set when the overview banner warns about CPU, memory, and '
+                  'disk usage for this session.',
+              child: Form(
+                key: _thresholdFormKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final warning = _ThresholdField(
+                          controller: _warningController,
+                          icon: Icons.warning_amber_rounded,
+                          label: 'Warning at',
+                          helper: 'Warn at or above this usage.',
+                          validator: (value) =>
+                              DockyardSettings.validateWarningThreshold(
+                                value,
+                                criticalThreshold:
+                                    DockyardSettings.parseThreshold(
+                                      _criticalController.text,
+                                    ),
+                              ),
+                        );
+                        final critical = _ThresholdField(
+                          controller: _criticalController,
+                          icon: Icons.error_outline_rounded,
+                          label: 'Critical at',
+                          helper: 'Mark critical at or above this usage.',
+                          validator: (value) =>
+                              DockyardSettings.validateCriticalThreshold(
+                                value,
+                                warningThreshold:
+                                    DockyardSettings.parseThreshold(
+                                      _warningController.text,
+                                    ),
+                              ),
+                        );
+
+                        if (constraints.maxWidth < 520) {
+                          return Column(
+                            children: [
+                              warning,
+                              const SizedBox(height: 16),
+                              critical,
+                            ],
+                          );
+                        }
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(child: warning),
+                            const SizedBox(width: 16),
+                            Expanded(child: critical),
+                          ],
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Percentages apply to CPU, memory, and disk. The warning '
+                      'threshold must stay below the critical threshold.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
             const _LiveStatusSection(),
             const SizedBox(height: 16),
             const _AboutSection(),
@@ -189,9 +285,57 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     );
   }
 
+  void _saveThresholdsIfValid() {
+    final warning = DockyardSettings.parseThreshold(_warningController.text);
+    final critical = DockyardSettings.parseThreshold(_criticalController.text);
+    if (warning == null || critical == null) return;
+    if (DockyardSettings.validateWarningThreshold(
+          _warningController.text,
+          criticalThreshold: critical,
+        ) !=
+        null) {
+      return;
+    }
+    if (DockyardSettings.validateCriticalThreshold(
+          _criticalController.text,
+          warningThreshold: warning,
+        ) !=
+        null) {
+      return;
+    }
+
+    if (!mounted) return;
+    final sessionId = ref.read(activeSessionIdProvider);
+    final current = ref.read(sessionSettingsProvider(sessionId));
+    if (current.warningThreshold == warning &&
+        current.criticalThreshold == critical) {
+      return;
+    }
+
+    unawaited(
+      ref
+          .read(sessionControllerProvider.notifier)
+          .saveSettings(
+            sessionId,
+            current.copyWith(
+              warningThreshold: warning,
+              criticalThreshold: critical,
+            ),
+          ),
+    );
+  }
+
   Future<void> _save() async {
     FocusScope.of(context).unfocus();
     if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (!(_thresholdFormKey.currentState?.validate() ?? false)) return;
+
+    final warningThreshold = DockyardSettings.parseThreshold(
+      _warningController.text,
+    )!;
+    final criticalThreshold = DockyardSettings.parseThreshold(
+      _criticalController.text,
+    )!;
 
     setState(() => _saving = true);
     try {
@@ -203,13 +347,18 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             settings: DockyardSettings(
               serverUrl: _serverController.text,
               adminToken: _tokenController.text,
+              warningThreshold: warningThreshold,
+              criticalThreshold: criticalThreshold,
             ),
             name: _nameController.text,
           );
       if (!mounted) return;
       setState(() => _testResult = null);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Connection settings saved.')),
+      AppSnackBar.show(
+        ScaffoldMessenger.of(context),
+        Theme.of(context),
+        kind: AppSnackKind.success,
+        message: 'Settings saved',
       );
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -284,8 +433,44 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         .saveSettings(sessionId, settings.copyWith(adminToken: ''));
     if (!mounted) return;
     setState(() => _testResult = null);
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('Admin token cleared.')));
+    AppSnackBar.show(
+      ScaffoldMessenger.of(context),
+      Theme.of(context),
+      kind: AppSnackKind.success,
+      message: 'Token cleared',
+    );
+  }
+}
+
+class _ThresholdField extends StatelessWidget {
+  const _ThresholdField({
+    required this.controller,
+    required this.icon,
+    required this.label,
+    required this.helper,
+    required this.validator,
+  });
+
+  final TextEditingController controller;
+  final IconData icon;
+  final String label;
+  final String helper;
+  final FormFieldValidator<String> validator;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextFormField(
+      controller: controller,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      validator: validator,
+      decoration: InputDecoration(
+        labelText: label,
+        helperText: helper,
+        helperMaxLines: 2,
+        suffixText: '%',
+        prefixIcon: Icon(icon),
+      ),
+    );
   }
 }
 

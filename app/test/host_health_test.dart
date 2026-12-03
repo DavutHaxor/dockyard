@@ -79,5 +79,19 @@ void main() {
       expect(health.level, HostHealth.healthy);
       expect(health.reasons, isEmpty);
     });
+
+    test('uses custom warning and critical thresholds', () {
+      final health = assessHostHealth(
+        cpuPercent: 60,
+        memoryPercent: 55,
+        diskPercent: 85,
+        stoppedContainers: 0,
+        warningThreshold: 50,
+        criticalThreshold: 80,
+      );
+
+      expect(health.level, HostHealth.critical);
+      expect(health.reasons, ['Disk at 85%', 'CPU at 60%', 'Memory at 55%']);
+    });
   });
 }

@@ -46,6 +46,8 @@ class DockyardSession {
     'name': name,
     'server_url': settings.serverUrl,
     'admin_token': settings.adminToken,
+    'warning_threshold': settings.warningThreshold,
+    'critical_threshold': settings.criticalThreshold,
   };
 
   factory DockyardSession.fromJson(Map<String, dynamic> json) {
@@ -58,6 +60,19 @@ class DockyardSession {
     final rawServerUrl = json['server_url'];
     final rawAdminToken = json['admin_token'];
 
+    var warningThreshold = DockyardSettings.readThreshold(
+      json['warning_threshold'],
+      DockyardSettings.defaultWarningThreshold,
+    );
+    var criticalThreshold = DockyardSettings.readThreshold(
+      json['critical_threshold'],
+      DockyardSettings.defaultCriticalThreshold,
+    );
+    if (warningThreshold >= criticalThreshold) {
+      warningThreshold = DockyardSettings.defaultWarningThreshold;
+      criticalThreshold = DockyardSettings.defaultCriticalThreshold;
+    }
+
     return DockyardSession(
       id: id,
       name: rawName is String ? rawName : '',
@@ -66,6 +81,8 @@ class DockyardSession {
             ? rawServerUrl
             : DockyardSettings.defaultServerUrl,
         adminToken: rawAdminToken is String ? rawAdminToken : '',
+        warningThreshold: warningThreshold,
+        criticalThreshold: criticalThreshold,
       ).normalized(),
     );
   }
@@ -76,9 +93,17 @@ class DockyardSession {
       other.id == id &&
       other.name == name &&
       other.settings.serverUrl == settings.serverUrl &&
-      other.settings.adminToken == settings.adminToken;
+      other.settings.adminToken == settings.adminToken &&
+      other.settings.warningThreshold == settings.warningThreshold &&
+      other.settings.criticalThreshold == settings.criticalThreshold;
 
   @override
-  int get hashCode =>
-      Object.hash(id, name, settings.serverUrl, settings.adminToken);
+  int get hashCode => Object.hash(
+    id,
+    name,
+    settings.serverUrl,
+    settings.adminToken,
+    settings.warningThreshold,
+    settings.criticalThreshold,
+  );
 }

@@ -37,6 +37,8 @@ void main() {
       settings: const DockyardSettings(
         serverUrl: ' https://dockyard.example.test:8443/// ',
         adminToken: '  fedcba9876543210  ',
+        warningThreshold: 60,
+        criticalThreshold: 85,
       ),
     );
 
@@ -45,6 +47,8 @@ void main() {
     expect(added.name, 'Home lab');
     expect(added.settings.serverUrl, 'https://dockyard.example.test:8443');
     expect(added.settings.adminToken, 'fedcba9876543210');
+    expect(added.settings.warningThreshold, 60);
+    expect(added.settings.criticalThreshold, 85);
 
     await controller.updateSession(added.id, name: 'Remote');
     expect(controller.state.active.name, 'Remote');
@@ -60,6 +64,11 @@ void main() {
     expect(
       reloaded.state.sessionById(added.id)?.settings.serverUrl,
       'https://dockyard.example.test:8443',
+    );
+    expect(reloaded.state.sessionById(added.id)?.settings.warningThreshold, 60);
+    expect(
+      reloaded.state.sessionById(added.id)?.settings.criticalThreshold,
+      85,
     );
   });
 
