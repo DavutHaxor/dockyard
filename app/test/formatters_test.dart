@@ -41,6 +41,13 @@ void main() {
     expect(formatClock(null), '—');
   });
 
+  test('formatTimestamp renders a local date and time', () {
+    expect(
+      formatTimestamp(DateTime(2026, 1, 2, 9, 5, 3)),
+      '2026-01-02 09:05:03',
+    );
+  });
+
   test('formatRelativeTime handles null and recent times', () {
     expect(formatRelativeTime(null), 'never');
     expect(formatRelativeTime(DateTime.now()), 'just now');

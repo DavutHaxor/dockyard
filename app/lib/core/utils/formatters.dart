@@ -41,6 +41,13 @@ String formatClock(DateTime? time) {
   return '${_two(local.hour)}:${_two(local.minute)}:${_two(local.second)}';
 }
 
+String formatTimestamp(DateTime time) {
+  final local = time.toLocal();
+  final year = local.year.toString().padLeft(4, '0');
+  return '$year-${_two(local.month)}-${_two(local.day)} '
+      '${_two(local.hour)}:${_two(local.minute)}:${_two(local.second)}';
+}
+
 String formatRelativeTime(DateTime? time) {
   if (time == null) return 'never';
   final seconds = DateTime.now().difference(time).inSeconds;

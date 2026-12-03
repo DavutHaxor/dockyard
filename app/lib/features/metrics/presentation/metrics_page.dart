@@ -250,6 +250,7 @@ class _ChartsGrid extends StatelessWidget {
           required double value,
           required String detail,
           required List<double> values,
+          required List<DateTime> timestamps,
           String Function(double) formatValue = formatPercent,
           double minY = 0,
           double maxY = 100,
@@ -262,6 +263,7 @@ class _ChartsGrid extends StatelessWidget {
             value: value,
             detail: detail,
             values: values,
+            timestamps: timestamps,
             formatValue: formatValue,
             minY: minY,
             maxY: maxY,
@@ -276,6 +278,10 @@ class _ChartsGrid extends StatelessWidget {
         ];
         final containerTx = [
           for (final item in containerSamples) item.networkTxBytesPerSecond,
+        ];
+        final sampleTimestamps = [for (final item in samples) item.timestamp];
+        final containerTimestamps = [
+          for (final item in containerSamples) item.timestamp,
         ];
         final latestContainer = containerSamples.isEmpty
             ? null
@@ -297,6 +303,7 @@ class _ChartsGrid extends StatelessWidget {
                   '${sample.cpuCount} cores · '
                   '${formatLoad(sample.load1)} load (1m)',
               values: [for (final item in samples) item.cpuPercent],
+              timestamps: sampleTimestamps,
             ),
             chart(
               title: 'Memory usage',
@@ -307,6 +314,7 @@ class _ChartsGrid extends StatelessWidget {
                   '${formatBytes(sample.memory.usedBytes)} used · '
                   '${formatBytes(sample.memory.totalBytes)} total',
               values: [for (final item in samples) item.memory.percent],
+              timestamps: sampleTimestamps,
             ),
             chart(
               title: 'Disk usage',
@@ -317,6 +325,7 @@ class _ChartsGrid extends StatelessWidget {
                   '${formatBytes(sample.disk.usedBytes)} used on '
                   '${sample.disk.path}',
               values: [for (final item in samples) item.disk.percent],
+              timestamps: sampleTimestamps,
             ),
             chart(
               title: 'Container CPU',
@@ -325,6 +334,7 @@ class _ChartsGrid extends StatelessWidget {
               value: latestContainer?.cpuPercent ?? 0,
               detail: containerDetail,
               values: containerCpu,
+              timestamps: containerTimestamps,
               maxY: _dynamicMax(containerCpu, floor: 100),
             ),
             chart(
@@ -334,6 +344,7 @@ class _ChartsGrid extends StatelessWidget {
               value: latestContainer?.networkRxBytesPerSecond ?? 0,
               detail: containerDetail,
               values: containerRx,
+              timestamps: containerTimestamps,
               formatValue: formatBytesPerSecond,
               maxY: _dynamicMax(containerRx),
             ),
@@ -344,6 +355,7 @@ class _ChartsGrid extends StatelessWidget {
               value: latestContainer?.networkTxBytesPerSecond ?? 0,
               detail: containerDetail,
               values: containerTx,
+              timestamps: containerTimestamps,
               formatValue: formatBytesPerSecond,
               maxY: _dynamicMax(containerTx),
             ),
@@ -370,6 +382,7 @@ class _ChartCard extends StatelessWidget {
     required this.value,
     required this.detail,
     required this.values,
+    required this.timestamps,
     this.formatValue = formatPercent,
     this.minY = 0,
     this.maxY = 100,
@@ -381,6 +394,7 @@ class _ChartCard extends StatelessWidget {
   final double value;
   final String detail;
   final List<double> values;
+  final List<DateTime> timestamps;
   final String Function(double) formatValue;
   final double minY;
   final double maxY;
@@ -439,6 +453,8 @@ class _ChartCard extends StatelessWidget {
             const SizedBox(height: 16),
             Sparkline(
               values: values,
+              timestamps: timestamps,
+              formatValue: formatValue,
               color: color,
               height: 108,
               strokeWidth: 2,
