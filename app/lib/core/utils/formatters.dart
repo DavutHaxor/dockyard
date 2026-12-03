@@ -11,6 +11,9 @@ String formatBytes(num bytes, {int decimals = 1}) {
   return '${value.toStringAsFixed(digits)} ${units[unit]}';
 }
 
+String formatBytesPerSecond(num bytesPerSecond, {int decimals = 1}) =>
+    '${formatBytes(bytesPerSecond, decimals: decimals)}/s';
+
 String formatPercent(double value) {
   if (!value.isFinite) return '—';
   return '${value.toStringAsFixed(value >= 10 ? 0 : 1)}%';

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/config/settings_controller.dart';
+import '../../../core/models/container_stats_sample.dart';
 import '../../../core/models/metrics_sample.dart';
 import '../../../core/state/live_controller.dart';
 import '../../../core/state/live_state.dart';
@@ -63,6 +64,11 @@ class _MetricsPageState extends ConsumerState<MetricsPage> {
     final latest = live.latest;
     final window = windowSamples(live.history, _range.duration);
     final visibleLatest = window.isEmpty ? latest : window.last;
+    final containerWindow = windowSamplesBy(
+      live.containerStatsHistory,
+      _range.duration,
+      (sample) => sample.timestamp,
+    );
 
     return PageScaffold(
       title: 'Metrics',
@@ -131,7 +137,12 @@ class _MetricsPageState extends ConsumerState<MetricsPage> {
                     onChanged: (range) => setState(() => _range = range),
                   ),
                   const SizedBox(height: 12),
-                  _ChartsGrid(sample: visibleLatest!, samples: window),
+                  _ChartsGrid(
+                    sample: visibleLatest!,
+                    samples: window,
+                    containerSamples: containerWindow,
+                    containerCount: live.containerStats.length,
+                  ),
                   const SizedBox(height: 28),
                   const _SectionHeader(title: 'System details'),
                   const SizedBox(height: 12),
@@ -192,10 +203,17 @@ class _TimeRangeSelector extends StatelessWidget {
 }
 
 class _ChartsGrid extends StatelessWidget {
-  const _ChartsGrid({required this.sample, required this.samples});
+  const _ChartsGrid({
+    required this.sample,
+    required this.samples,
+    required this.containerSamples,
+    required this.containerCount,
+  });
 
   final MetricsSample sample;
   final List<MetricsSample> samples;
+  final List<ContainerStatsSample> containerSamples;
+  final int containerCount;
 
   @override
   Widget build(BuildContext context) {
@@ -216,20 +234,42 @@ class _ChartsGrid extends StatelessWidget {
           required String title,
           required IconData icon,
           required Color color,
-          required double percent,
+          required double value,
           required String detail,
           required List<double> values,
+          String Function(double) formatValue = formatPercent,
+          double minY = 0,
+          double maxY = 100,
         }) => SizedBox(
           width: width,
           child: _ChartCard(
             title: title,
             icon: icon,
             color: color,
-            percent: percent,
+            value: value,
             detail: detail,
             values: values,
+            formatValue: formatValue,
+            minY: minY,
+            maxY: maxY,
           ),
         );
+
+        final containerCpu = [
+          for (final item in containerSamples) item.cpuPercent,
+        ];
+        final containerRx = [
+          for (final item in containerSamples) item.networkRxBytesPerSecond,
+        ];
+        final containerTx = [
+          for (final item in containerSamples) item.networkTxBytesPerSecond,
+        ];
+        final latestContainer = containerSamples.isEmpty
+            ? null
+            : containerSamples.last;
+        final containerDetail = containerCount == 1
+            ? '1 container reporting'
+            : '$containerCount containers reporting';
 
         return Wrap(
           spacing: spacing,
@@ -239,7 +279,7 @@ class _ChartsGrid extends StatelessWidget {
               title: 'CPU usage',
               icon: Icons.memory_rounded,
               color: scheme.primary,
-              percent: sample.cpuPercent,
+              value: sample.cpuPercent,
               detail:
                   '${sample.cpuCount} cores · '
                   '${formatLoad(sample.load1)} load (1m)',
@@ -249,7 +289,7 @@ class _ChartsGrid extends StatelessWidget {
               title: 'Memory usage',
               icon: Icons.developer_board_rounded,
               color: scheme.tertiary,
-              percent: sample.memory.percent,
+              value: sample.memory.percent,
               detail:
                   '${formatBytes(sample.memory.usedBytes)} used · '
                   '${formatBytes(sample.memory.totalBytes)} total',
@@ -259,16 +299,53 @@ class _ChartsGrid extends StatelessWidget {
               title: 'Disk usage',
               icon: Icons.storage_rounded,
               color: scheme.secondary,
-              percent: sample.disk.percent,
+              value: sample.disk.percent,
               detail:
                   '${formatBytes(sample.disk.usedBytes)} used on '
                   '${sample.disk.path}',
               values: [for (final item in samples) item.disk.percent],
             ),
+            chart(
+              title: 'Container CPU',
+              icon: Icons.speed_rounded,
+              color: scheme.primary,
+              value: latestContainer?.cpuPercent ?? 0,
+              detail: containerDetail,
+              values: containerCpu,
+              maxY: _dynamicMax(containerCpu, floor: 100),
+            ),
+            chart(
+              title: 'Network RX',
+              icon: Icons.arrow_downward_rounded,
+              color: scheme.secondary,
+              value: latestContainer?.networkRxBytesPerSecond ?? 0,
+              detail: containerDetail,
+              values: containerRx,
+              formatValue: formatBytesPerSecond,
+              maxY: _dynamicMax(containerRx),
+            ),
+            chart(
+              title: 'Network TX',
+              icon: Icons.arrow_upward_rounded,
+              color: scheme.tertiary,
+              value: latestContainer?.networkTxBytesPerSecond ?? 0,
+              detail: containerDetail,
+              values: containerTx,
+              formatValue: formatBytesPerSecond,
+              maxY: _dynamicMax(containerTx),
+            ),
           ],
         );
       },
     );
+  }
+
+  static double _dynamicMax(List<double> values, {double floor = 1}) {
+    var maxValue = floor;
+    for (final value in values) {
+      if (value.isFinite && value > maxValue) maxValue = value;
+    }
+    return maxValue <= floor ? floor : maxValue * 1.1;
   }
 }
 
@@ -277,17 +354,23 @@ class _ChartCard extends StatelessWidget {
     required this.title,
     required this.icon,
     required this.color,
-    required this.percent,
+    required this.value,
     required this.detail,
     required this.values,
+    this.formatValue = formatPercent,
+    this.minY = 0,
+    this.maxY = 100,
   });
 
   final String title;
   final IconData icon;
   final Color color;
-  final double percent;
+  final double value;
   final String detail;
   final List<double> values;
+  final String Function(double) formatValue;
+  final double minY;
+  final double maxY;
 
   @override
   Widget build(BuildContext context) {
@@ -323,7 +406,7 @@ class _ChartCard extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  formatPercent(percent),
+                  formatValue(value),
                   style: theme.textTheme.titleLarge?.copyWith(
                     fontWeight: FontWeight.w600,
                     letterSpacing: -0.4,
@@ -346,6 +429,8 @@ class _ChartCard extends StatelessWidget {
               color: color,
               height: 108,
               strokeWidth: 2,
+              minY: minY,
+              maxY: maxY,
             ),
             const SizedBox(height: 10),
             Row(
@@ -353,19 +438,19 @@ class _ChartCard extends StatelessWidget {
                 Expanded(
                   child: _ChartStat(
                     label: 'Min',
-                    value: summary == null ? '—' : formatPercent(summary.min),
+                    value: summary == null ? '—' : formatValue(summary.min),
                   ),
                 ),
                 Expanded(
                   child: _ChartStat(
                     label: 'Avg',
-                    value: summary == null ? '—' : formatPercent(summary.avg),
+                    value: summary == null ? '—' : formatValue(summary.avg),
                   ),
                 ),
                 Expanded(
                   child: _ChartStat(
                     label: 'Max',
-                    value: summary == null ? '—' : formatPercent(summary.max),
+                    value: summary == null ? '—' : formatValue(summary.max),
                   ),
                 ),
               ],

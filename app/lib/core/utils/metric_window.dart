@@ -8,12 +8,18 @@ import '../models/metrics_sample.dart';
 List<MetricsSample> windowSamples(
   List<MetricsSample> history,
   Duration? range,
+) => windowSamplesBy(history, range, (sample) => sample.timestamp);
+
+List<T> windowSamplesBy<T>(
+  List<T> history,
+  Duration? range,
+  DateTime Function(T) timestamp,
 ) {
   if (range == null || history.isEmpty) return history;
 
-  final cutoff = history.last.timestamp.subtract(range);
+  final cutoff = timestamp(history.last).subtract(range);
   return history
-      .where((sample) => !sample.timestamp.isBefore(cutoff))
+      .where((sample) => !timestamp(sample).isBefore(cutoff))
       .toList(growable: false);
 }
 

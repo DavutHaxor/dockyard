@@ -1,5 +1,6 @@
 import '../models/container.dart';
 import '../models/container_stats.dart';
+import '../models/container_stats_sample.dart';
 import '../models/metrics_sample.dart';
 
 enum LiveStatus { disabled, connecting, live, reconnecting, error }
@@ -12,6 +13,7 @@ class LiveState {
     this.history = const [],
     this.containers = const [],
     this.containerStats = const {},
+    this.containerStatsHistory = const [],
     this.pendingActions = const {},
     this.lastUpdated,
   });
@@ -22,6 +24,7 @@ class LiveState {
   final List<MetricsSample> history;
   final List<DockerContainer> containers;
   final Map<String, ContainerStats> containerStats;
+  final List<ContainerStatsSample> containerStatsHistory;
   final Set<String> pendingActions;
   final DateTime? lastUpdated;
 
@@ -49,6 +52,7 @@ class LiveState {
     List<MetricsSample>? history,
     List<DockerContainer>? containers,
     Map<String, ContainerStats>? containerStats,
+    List<ContainerStatsSample>? containerStatsHistory,
     Set<String>? pendingActions,
     DateTime? lastUpdated,
   }) => LiveState(
@@ -58,6 +62,7 @@ class LiveState {
     history: history ?? this.history,
     containers: containers ?? this.containers,
     containerStats: containerStats ?? this.containerStats,
+    containerStatsHistory: containerStatsHistory ?? this.containerStatsHistory,
     pendingActions: pendingActions ?? this.pendingActions,
     lastUpdated: lastUpdated ?? this.lastUpdated,
   );

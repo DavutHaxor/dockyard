@@ -9,6 +9,7 @@ import '../config/settings.dart';
 import '../config/settings_controller.dart';
 import '../models/container.dart';
 import '../models/container_stats.dart';
+import '../models/container_stats_sample.dart';
 import '../models/metrics_sample.dart';
 import '../network/api_client.dart';
 import '../network/api_exception.dart';
@@ -113,6 +114,12 @@ class LiveController extends StateNotifier<LiveState> {
           containers: containers,
           history: history.isEmpty ? current.history : _capHistory(history),
           containerStats: stats ?? current.containerStats,
+          containerStatsHistory: stats == null
+              ? current.containerStatsHistory
+              : _appendContainerStatsHistory(
+                  current.containerStatsHistory,
+                  stats,
+                ),
           lastUpdated: DateTime.now(),
           clearMessage: isLive,
         ),
@@ -231,6 +238,7 @@ class LiveController extends StateNotifier<LiveState> {
       }
     }
 
+    final containerStats = _parseContainerStats(map['container_stats']);
     _attempt = 0;
     _update(
       (current) => current.copyWith(
@@ -239,7 +247,11 @@ class LiveController extends StateNotifier<LiveState> {
         clearMessage: true,
         history: _capHistory(history),
         containers: _parseContainers(map['containers']),
-        containerStats: _parseContainerStats(map['container_stats']),
+        containerStats: containerStats,
+        containerStatsHistory: _appendContainerStatsHistory(
+          current.containerStatsHistory,
+          containerStats,
+        ),
         lastUpdated: DateTime.now(),
       ),
     );
@@ -273,12 +285,17 @@ class LiveController extends StateNotifier<LiveState> {
 
   void _applyContainerStats(dynamic data) {
     _attempt = 0;
+    final containerStats = _parseContainerStats(data);
     _update(
       (current) => current.copyWith(
         configured: true,
         status: LiveStatus.live,
         clearMessage: true,
-        containerStats: _parseContainerStats(data),
+        containerStats: containerStats,
+        containerStatsHistory: _appendContainerStatsHistory(
+          current.containerStatsHistory,
+          containerStats,
+        ),
         lastUpdated: DateTime.now(),
       ),
     );
@@ -313,6 +330,48 @@ class LiveController extends StateNotifier<LiveState> {
       Map.unmodifiable({
         for (final sample in stats) sample.containerId: sample,
       });
+
+  ContainerStatsSample _aggregateContainerStats(
+    Map<String, ContainerStats> stats,
+  ) {
+    var cpu = 0.0;
+    var rx = 0.0;
+    var tx = 0.0;
+    DateTime? timestamp;
+    for (final sample in stats.values) {
+      cpu += sample.cpuPercent;
+      rx += sample.networkRxBytesPerSecond;
+      tx += sample.networkTxBytesPerSecond;
+      if (timestamp == null || sample.timestamp.isAfter(timestamp)) {
+        timestamp = sample.timestamp;
+      }
+    }
+    return ContainerStatsSample(
+      timestamp: timestamp ?? DateTime.now().toUtc(),
+      cpuPercent: cpu,
+      networkRxBytesPerSecond: rx,
+      networkTxBytesPerSecond: tx,
+    );
+  }
+
+  List<ContainerStatsSample> _capContainerStatsHistory(
+    List<ContainerStatsSample> samples,
+  ) {
+    if (samples.length <= _maxHistory) return samples;
+    return samples.sublist(samples.length - _maxHistory);
+  }
+
+  List<ContainerStatsSample> _appendContainerStatsHistory(
+    List<ContainerStatsSample> history,
+    Map<String, ContainerStats> stats,
+  ) {
+    if (stats.isEmpty) return history;
+    final aggregate = _aggregateContainerStats(stats);
+    if (history.isNotEmpty && history.last.timestamp == aggregate.timestamp) {
+      return history;
+    }
+    return _capContainerStatsHistory([...history, aggregate]);
+  }
 
   List<MetricsSample> _capHistory(List<MetricsSample> samples) {
     if (samples.length <= _maxHistory) return samples;
