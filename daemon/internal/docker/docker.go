@@ -73,10 +73,26 @@ type LogLine struct {
 	Message   string `json:"message"`
 }
 
+// Event is one Docker Engine event from the events API.
+type Event struct {
+	Type     string     `json:"Type"`
+	Action   string     `json:"Action"`
+	Time     int64      `json:"time"`
+	TimeNano int64      `json:"timeNano"`
+	Actor    EventActor `json:"Actor"`
+}
+
+// EventActor identifies the object that produced an Engine event.
+type EventActor struct {
+	ID         string            `json:"ID"`
+	Attributes map[string]string `json:"Attributes"`
+}
+
 // Engine is the container control surface used by the API and the watcher.
 type Engine interface {
 	List(ctx context.Context) ([]Container, error)
 	Stats(ctx context.Context, id string) (ContainerStats, error)
+	Events(ctx context.Context) (io.ReadCloser, error)
 	Start(ctx context.Context, id string) error
 	Stop(ctx context.Context, id string) error
 	Restart(ctx context.Context, id string) error
@@ -248,6 +264,29 @@ func (c *Client) Ping(ctx context.Context) error {
 	}
 	defer resp.Body.Close()
 	return check(resp)
+}
+
+// Events opens a filtered stream of container lifecycle events.
+// The caller must close the returned reader.
+func (c *Client) Events(ctx context.Context) (io.ReadCloser, error) {
+	filters, err := json.Marshal(map[string][]string{
+		"type":  {"container"},
+		"event": {"start", "stop", "die"},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("docker: encode event filters: %w", err)
+	}
+
+	query := url.Values{"filters": {string(filters)}}
+	resp, err := c.do(ctx, http.MethodGet, "/events?"+query.Encode())
+	if err != nil {
+		return nil, err
+	}
+	if err := check(resp); err != nil {
+		_ = resp.Body.Close()
+		return nil, err
+	}
+	return resp.Body, nil
 }
 
 func (c *Client) action(ctx context.Context, id, action string) error {

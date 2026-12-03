@@ -17,7 +17,8 @@ Every text frame is a JSON object:
 { "type": "metrics", "data": { } }
 ```
 
-`type` is one of `snapshot`, `metrics`, `containers`, or `container_stats`.
+`type` is one of `snapshot`, `metrics`, `containers`, `container_stats`, or
+`container_event`.
 
 ## Events
 
@@ -83,6 +84,24 @@ Sent every `DOCKYARD_STATS_INTERVAL` (default 5s) for running containers.
 `data` is an array of `ContainerStats` objects, the same shape as
 `GET /api/v1/containers/stats`. Stats are keyed by the full container ID; the
 client should replace its previous map rather than append.
+
+### `container_event`
+
+Sent when Docker reports a container `start`, `stop`, or `die` event.
+
+```json
+{
+  "type": "container_event",
+  "data": {
+    "timestamp": "2026-12-03T12:00:00Z",
+    "action": "start",
+    "container_id": "abc123",
+    "container_name": "web"
+  }
+}
+```
+
+Events are streamed live and are not replayed after reconnecting.
 
 ## Client behavior
 

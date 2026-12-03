@@ -49,11 +49,13 @@ void main() {
 
     final rail = tester.widget<NavigationRail>(find.byType(NavigationRail));
     expect(rail.selectedIndex, 0);
-    expect(rail.destinations, hasLength(5));
+    expect(rail.destinations, hasLength(7));
     expect(_railLabel('Overview'), findsOneWidget);
     expect(_railLabel('Containers'), findsOneWidget);
     expect(_railLabel('Logs'), findsOneWidget);
     expect(_railLabel('Metrics'), findsOneWidget);
+    expect(_railLabel('Events'), findsOneWidget);
+    expect(_railLabel('Alerts'), findsOneWidget);
     expect(_railLabel('Settings'), findsOneWidget);
 
     // No login screen: the first run asks for connection details instead.
@@ -69,7 +71,7 @@ void main() {
 
     expect(
       tester.widget<NavigationRail>(find.byType(NavigationRail)).selectedIndex,
-      4,
+      6,
     );
     expect(find.text('Daemon connection'), findsOneWidget);
     expect(find.text('Server URL'), findsOneWidget);

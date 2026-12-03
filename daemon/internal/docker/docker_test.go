@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"io"
 	"net"
@@ -69,6 +70,42 @@ func TestList(t *testing.T) {
 	}
 	if containers[1].Ports == nil {
 		t.Error("Ports is nil, want empty slice")
+	}
+}
+
+func TestEvents(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/events" {
+			t.Errorf("path = %q, want /events", r.URL.Path)
+		}
+		filters := r.URL.Query().Get("filters")
+		if !strings.Contains(filters, `"type":["container"]`) ||
+			!strings.Contains(filters, `"event":["start","stop","die"]`) {
+			t.Errorf("unexpected event filters: %s", filters)
+		}
+		_, _ = w.Write([]byte(`{"Type":"container","Action":"start","time":1796137200,"timeNano":1796137200000000000,"Actor":{"ID":"abc","Attributes":{"name":"web"}}}`))
+	}))
+	defer server.Close()
+
+	client := newClient(server.URL, server.Client())
+	stream, err := client.Events(context.Background())
+	if err != nil {
+		t.Fatalf("Events() error = %v", err)
+	}
+	defer stream.Close()
+
+	var event Event
+	if err := json.NewDecoder(stream).Decode(&event); err != nil {
+		t.Fatalf("decode event: %v", err)
+	}
+	if event.Type != "container" || event.Action != "start" {
+		t.Errorf("event = %+v", event)
+	}
+	if event.Actor.ID != "abc" || event.Actor.Attributes["name"] != "web" {
+		t.Errorf("actor = %+v", event.Actor)
+	}
+	if event.TimeNano == 0 {
+		t.Errorf("TimeNano = %d, want non-zero", event.TimeNano)
 	}
 }
 

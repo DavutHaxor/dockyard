@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -77,6 +79,7 @@ func run() error {
 
 	go collectMetrics(ctx, logger, collector, samples, hub, cfg.MetricsInterval)
 	go watchContainers(ctx, logger, engine, hub, cfg.ContainerPollInterval)
+	go watchDockerEvents(ctx, logger, engine, hub)
 	go collectContainerStats(ctx, logger, statsCollector, statsStore, hub, cfg.StatsInterval)
 
 	server := &http.Server{
@@ -196,6 +199,67 @@ func watchContainers(ctx context.Context, logger *slog.Logger, engine docker.Eng
 			return
 		case <-ticker.C:
 			refresh()
+		}
+	}
+}
+
+func watchDockerEvents(ctx context.Context, logger *slog.Logger, engine docker.Engine, hub *ws.Hub) {
+	var lastErr string
+
+	for {
+		if ctx.Err() != nil {
+			return
+		}
+
+		stream, err := engine.Events(ctx)
+		if err != nil {
+			if err.Error() != lastErr {
+				logger.Warn("watch Docker events", "error", err)
+				lastErr = err.Error()
+			}
+		} else {
+			decoder := json.NewDecoder(stream)
+			for {
+				var event docker.Event
+				if err := decoder.Decode(&event); err != nil {
+					if !errors.Is(err, io.EOF) && ctx.Err() == nil && err.Error() != lastErr {
+						logger.Warn("read Docker event", "error", err)
+						lastErr = err.Error()
+					}
+					break
+				}
+				lastErr = ""
+
+				if event.Type != "container" {
+					continue
+				}
+				switch event.Action {
+				case "start", "stop", "die":
+				default:
+					continue
+				}
+
+				timestamp := time.Unix(event.Time, 0).UTC()
+				if event.TimeNano > 0 {
+					timestamp = time.Unix(0, event.TimeNano).UTC()
+				}
+				name := event.Actor.Attributes["name"]
+				hub.Broadcast("container_event", map[string]any{
+					"timestamp":      timestamp,
+					"action":         event.Action,
+					"container_id":   event.Actor.ID,
+					"container_name": name,
+				})
+			}
+			_ = stream.Close()
+		}
+
+		timer := time.NewTimer(2 * time.Second)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
 		}
 	}
 }

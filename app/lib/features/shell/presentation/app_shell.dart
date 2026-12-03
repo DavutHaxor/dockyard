@@ -6,7 +6,9 @@ import '../../../core/config/session_controller.dart';
 import '../../../core/state/live_controller.dart';
 import '../../../core/state/navigation.dart';
 import '../../../shared/widgets/status_pill.dart';
+import '../../alerts/presentation/alerts_page.dart';
 import '../../containers/presentation/containers_page.dart';
+import '../../events/presentation/events_page.dart';
 import '../../logs/presentation/logs_page.dart';
 import '../../metrics/presentation/metrics_page.dart';
 import '../../overview/presentation/overview_page.dart';
@@ -14,7 +16,7 @@ import '../../settings/presentation/settings_page.dart';
 import 'session_tabs.dart';
 
 /// Desktop shell: session tabs across the top, then a permanent navigation rail
-/// for the active session's five sections.
+/// for the active session's sections.
 class AppShell extends ConsumerWidget {
   const AppShell({super.key});
 
@@ -125,6 +127,8 @@ class _SessionShell extends ConsumerWidget {
     ContainersPage(),
     LogsPage(),
     MetricsPage(),
+    EventsPage(),
+    AlertsPage(),
     SettingsPage(),
   ];
 
@@ -145,13 +149,13 @@ class _SessionShell extends ConsumerWidget {
                   ? NavigationRailLabelType.none
                   : NavigationRailLabelType.all,
               leading: Padding(
-                padding: EdgeInsets.fromLTRB(12, 12, 12, extended ? 8 : 20),
+                padding: EdgeInsets.fromLTRB(12, 4, 12, extended ? 4 : 6),
                 child: _Brand(extended: extended),
               ),
               leadingAtTop: true,
               trailingAtBottom: true,
               trailing: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
                 child: _RailStatus(sessionId: sessionId, extended: extended),
               ),
               onDestinationSelected: (index) {
@@ -178,6 +182,16 @@ class _SessionShell extends ConsumerWidget {
                   icon: Icon(Icons.insights_outlined),
                   selectedIcon: Icon(Icons.insights_rounded),
                   label: Text('Metrics'),
+                ),
+                NavigationRailDestination(
+                  icon: Icon(Icons.event_note_outlined),
+                  selectedIcon: Icon(Icons.event_note_rounded),
+                  label: Text('Events'),
+                ),
+                NavigationRailDestination(
+                  icon: Icon(Icons.notifications_none_rounded),
+                  selectedIcon: Icon(Icons.notifications_active_rounded),
+                  label: Text('Alerts'),
                 ),
                 NavigationRailDestination(
                   icon: Icon(Icons.tune_outlined),

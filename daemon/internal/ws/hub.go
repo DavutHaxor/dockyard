@@ -20,9 +20,8 @@ const (
 	readLimit    = 1024
 )
 
-// Event is the envelope sent to clients. Type is one of "snapshot",
-// "metrics", "containers", or "container_stats"; Data is the corresponding
-// payload.
+// Event is the envelope sent to clients. Type identifies the payload, such as
+// "snapshot", "metrics", "containers", "container_stats", or "container_event".
 type Event struct {
 	Type string `json:"type"`
 	Data any    `json:"data"`

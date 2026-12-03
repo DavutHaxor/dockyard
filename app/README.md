@@ -5,8 +5,8 @@ and mobile can be added later with
 `fvm flutter create --platforms=web,android,ios,macos,windows .`.
 
 The UI uses Material 3, browser-style session tabs across the top, and a
-permanent left navigation rail with five sections: **Overview**, **Containers**,
-**Logs**, **Metrics**, and **Settings**. Each tab is an independent daemon
+permanent left navigation rail with seven sections: **Overview**, **Containers**,
+**Logs**, **Metrics**, **Events**, **Alerts**, and **Settings**. Each tab is an independent daemon
 connection with its own server URL, token, JWT, WebSocket, section state, and
 logs, so several hosts can stay connected at once. There is no login screen: the
 server URL and admin token live in Settings, and the client signs in in the
@@ -54,7 +54,11 @@ The Linux window starts maximized. Press `F11` to toggle fullscreen, or
   for running containers. The terminal-style viewer auto-scrolls and can be
   cleared or reloaded.
 - **Metrics**: 60+ sample CPU, memory, and disk trend charts plus system details
-  such as load average, uptime, and filesystem usage.
+  such as load average, uptime, and filesystem usage. Hover a trend graph to
+  inspect a sample's timestamp and value.
+- **Events**: last 500 events in the session's in-memory timeline, including
+  container starts, stops, exits, daemon disconnects, and threshold crossings.
+- **Alerts**: threshold-crossing history, retained until dismissed.
 - **Settings**: server URL and admin token form with validation, a live
   connection status card, test-connection action, and token clearing.
 - Data arrives over `GET /api/v1/ws`; REST is used for snapshots, container
@@ -84,6 +88,8 @@ lib/
 │   ├── containers/presentation/ list, search, filters, actions
 │   ├── logs/presentation/       container selector and live log terminal
 │   ├── metrics/presentation/    trend charts and system details
+├── events/presentation/     container, daemon, and threshold event history
+├── alerts/presentation/     dismissible threshold alert history
 │   └── settings/presentation/   connection form and live status
 └── shared/widgets/              reusable presentation widgets
 ```

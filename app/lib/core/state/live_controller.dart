@@ -7,31 +7,41 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../config/session_controller.dart';
 import '../config/settings.dart';
+import '../models/activity.dart';
 import '../models/container.dart';
 import '../models/container_stats.dart';
 import '../models/container_stats_sample.dart';
 import '../models/metrics_sample.dart';
 import '../network/api_client.dart';
 import '../network/api_exception.dart';
+import '../utils/formatters.dart';
+import 'threshold_alert_tracker.dart';
 import 'live_state.dart';
 
 /// Owns the live WebSocket connection plus the latest metric window and
 /// container list. One instance exists per configured server/token pair.
 class LiveController extends StateNotifier<LiveState> {
-  LiveController(this._api, this._settings)
-    : super(
+  LiveController(this._api, DockyardSettings settings)
+    : _settings = settings,
+      _thresholdTracker = ThresholdAlertTracker(
+        warningThreshold: settings.warningThreshold,
+        criticalThreshold: settings.criticalThreshold,
+      ),
+      super(
         LiveState(
-          configured: _settings.isConfigured,
-          status: _settings.isConfigured
+          configured: settings.isConfigured,
+          status: settings.isConfigured
               ? LiveStatus.connecting
               : LiveStatus.disabled,
         ),
       );
 
   static const _maxHistory = 300;
+  static const _maxEvents = 500;
 
   final ApiClient _api;
   final DockyardSettings _settings;
+  final ThresholdAlertTracker _thresholdTracker;
 
   WebSocketChannel? _channel;
   StreamSubscription<dynamic>? _subscription;
@@ -187,6 +197,37 @@ class LiveController extends StateNotifier<LiveState> {
     unawaited(_connect());
   }
 
+  void updateThresholds({
+    required double warningThreshold,
+    required double criticalThreshold,
+  }) {
+    _thresholdTracker.updateThresholds(
+      warningThreshold: warningThreshold,
+      criticalThreshold: criticalThreshold,
+    );
+    final latest = state.latest;
+    if (latest == null) return;
+
+    final alerts = _thresholdTracker.evaluate(latest);
+    if (alerts.isEmpty) return;
+    _update(
+      (current) => current.copyWith(
+        events: _appendEvents(current.events, _eventsForAlerts(alerts)),
+        alerts: _appendAlerts(current.alerts, alerts),
+      ),
+    );
+  }
+
+  void dismissAlert(String id) {
+    _update(
+      (current) => current.copyWith(
+        alerts: List.unmodifiable(
+          current.alerts.where((alert) => alert.id != id),
+        ),
+      ),
+    );
+  }
+
   void _handleMessage(dynamic message) {
     if (_disposed) return;
     try {
@@ -206,6 +247,15 @@ class LiveController extends StateNotifier<LiveState> {
         _applyContainers(data);
       } else if (type == 'container_stats') {
         _applyContainerStats(data);
+      } else if (type == 'container_event' && data is Map<String, dynamic>) {
+        final event = ActivityEvent.fromContainerJson(data);
+        if (event != null) {
+          _update(
+            (current) => current.copyWith(
+              events: _appendEvents(current.events, [event]),
+            ),
+          );
+        }
       }
     } catch (error) {
       // Ignore a malformed frame; the next snapshot re-syncs the client.
@@ -239,6 +289,9 @@ class LiveController extends StateNotifier<LiveState> {
     }
 
     final containerStats = _parseContainerStats(map['container_stats']);
+    final alerts = history.isEmpty
+        ? <ThresholdAlert>[]
+        : _thresholdTracker.evaluate(history.last);
     _attempt = 0;
     _update(
       (current) => current.copyWith(
@@ -252,6 +305,8 @@ class LiveController extends StateNotifier<LiveState> {
           current.containerStatsHistory,
           containerStats,
         ),
+        events: _appendEvents(current.events, _eventsForAlerts(alerts)),
+        alerts: _appendAlerts(current.alerts, alerts),
         lastUpdated: DateTime.now(),
       ),
     );
@@ -259,15 +314,61 @@ class LiveController extends StateNotifier<LiveState> {
 
   void _appendSample(MetricsSample sample) {
     _attempt = 0;
+    final alerts = _thresholdTracker.evaluate(sample);
     _update(
       (current) => current.copyWith(
         configured: true,
         status: LiveStatus.live,
         clearMessage: true,
         history: _capHistory([...current.history, sample]),
+        events: _appendEvents(current.events, _eventsForAlerts(alerts)),
+        alerts: _appendAlerts(current.alerts, alerts),
         lastUpdated: DateTime.now(),
       ),
     );
+  }
+
+  List<ActivityEvent> _eventsForAlerts(List<ThresholdAlert> alerts) => [
+    for (final alert in alerts)
+      ActivityEvent(
+        id: 'alert:${alert.id}',
+        kind: alert.severity == AlertSeverity.critical
+            ? ActivityEventKind.thresholdCritical
+            : ActivityEventKind.thresholdWarning,
+        timestamp: alert.timestamp,
+        detail:
+            '${alert.metric} reached ${formatPercent(alert.value)} '
+            '(threshold ${formatPercent(alert.threshold)})',
+      ),
+  ];
+
+  List<ActivityEvent> _appendEvents(
+    List<ActivityEvent> current,
+    Iterable<ActivityEvent> additions,
+  ) {
+    if (additions.isEmpty) return current;
+    final seen = {for (final event in current) event.id};
+    final result = [...current];
+    for (final event in additions) {
+      if (seen.add(event.id)) result.add(event);
+    }
+    if (result.length > _maxEvents) {
+      result.removeRange(0, result.length - _maxEvents);
+    }
+    return List.unmodifiable(result);
+  }
+
+  List<ThresholdAlert> _appendAlerts(
+    List<ThresholdAlert> current,
+    Iterable<ThresholdAlert> additions,
+  ) {
+    if (additions.isEmpty) return current;
+    final seen = {for (final alert in current) alert.id};
+    final result = [...current];
+    for (final alert in additions) {
+      if (seen.add(alert.id)) result.add(alert);
+    }
+    return List.unmodifiable(result);
   }
 
   void _applyContainers(dynamic data) {
@@ -387,6 +488,16 @@ class LiveController extends StateNotifier<LiveState> {
   void _scheduleReconnect(String message) {
     if (_disposed || _retryTimer != null) return;
 
+    ActivityEvent? disconnected;
+    if (state.status == LiveStatus.live) {
+      final timestamp = DateTime.now().toUtc();
+      disconnected = ActivityEvent(
+        id: 'disconnect:${timestamp.microsecondsSinceEpoch}',
+        kind: ActivityEventKind.daemonDisconnected,
+        timestamp: timestamp,
+        detail: message,
+      );
+    }
     _attempt = (_attempt + 1).clamp(1, 5);
     final delay = switch (_attempt) {
       1 => 2,
@@ -399,6 +510,9 @@ class LiveController extends StateNotifier<LiveState> {
       (current) => current.copyWith(
         status: _attempt >= 3 ? LiveStatus.error : LiveStatus.reconnecting,
         message: message,
+        events: disconnected == null
+            ? current.events
+            : _appendEvents(current.events, [disconnected]),
       ),
     );
     _retryTimer = Timer(Duration(seconds: delay), () {
@@ -467,9 +581,26 @@ final liveControllerProvider = StateNotifierProvider.autoDispose
       final settings = DockyardSettings(
         serverUrl: connection.$1,
         adminToken: connection.$2,
+        warningThreshold: ref.read(
+          sessionSettingsProvider(sessionId)
+              .select((settings) => settings.warningThreshold),
+        ),
+        criticalThreshold: ref.read(
+          sessionSettingsProvider(sessionId)
+              .select((settings) => settings.criticalThreshold),
+        ),
       );
       final api = ref.watch(apiClientProvider(sessionId));
       final controller = LiveController(api, settings);
+      ref.listen(
+        sessionSettingsProvider(sessionId).select(
+          (settings) => (settings.warningThreshold, settings.criticalThreshold),
+        ),
+        (_, thresholds) => controller.updateThresholds(
+          warningThreshold: thresholds.$1,
+          criticalThreshold: thresholds.$2,
+        ),
+      );
       controller.start();
       return controller;
     });

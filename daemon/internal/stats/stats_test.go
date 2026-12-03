@@ -24,6 +24,10 @@ func (f *fakeEngine) Stats(_ context.Context, id string) (docker.ContainerStats,
 	return f.stats[id], nil
 }
 
+func (f *fakeEngine) Events(context.Context) (io.ReadCloser, error) {
+	return io.NopCloser(strings.NewReader("")), nil
+}
+
 func (f *fakeEngine) Start(context.Context, string) error   { return nil }
 func (f *fakeEngine) Stop(context.Context, string) error    { return nil }
 func (f *fakeEngine) Restart(context.Context, string) error { return nil }
