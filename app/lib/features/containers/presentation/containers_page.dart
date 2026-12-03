@@ -140,10 +140,16 @@ class _ContainersPageState extends ConsumerState<ContainersPage> {
                         busy: live.pendingActions.contains(container.id),
                         onStart: () =>
                             _performAction(container, ContainerAction.start),
-                        onStop: () =>
-                            _performAction(container, ContainerAction.stop),
-                        onRestart: () =>
-                            _performAction(container, ContainerAction.restart),
+                        onStop: () => _confirmAndPerform(
+                          context,
+                          container,
+                          ContainerAction.stop,
+                        ),
+                        onRestart: () => _confirmAndPerform(
+                          context,
+                          container,
+                          ContainerAction.restart,
+                        ),
                         onLogs: () {
                           ref
                                   .read(
@@ -205,6 +211,36 @@ class _ContainersPageState extends ConsumerState<ContainersPage> {
     if (container.isRunning) return 0;
     if (container.isPaused) return 1;
     return 2;
+  }
+
+  Future<void> _confirmAndPerform(
+    BuildContext context,
+    DockerContainer container,
+    ContainerAction action,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('${action.label} container?'),
+        content: Text(
+          action == ContainerAction.stop
+              ? '“${container.name}” will stop running. You can start it again later.'
+              : '“${container.name}” will restart. Active connections may be interrupted.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(action.label),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await _performAction(container, action);
   }
 
   Future<void> _refresh(BuildContext context) async {

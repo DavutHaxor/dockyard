@@ -207,7 +207,9 @@ class _LogViewer extends ConsumerStatefulWidget {
 
 class _LogViewerState extends ConsumerState<_LogViewer> {
   final _scroll = ScrollController();
-  bool _stickToBottom = true;
+  bool _atBottom = true;
+  bool _didInitialScroll = false;
+  bool _jumpingToBottom = false;
 
   @override
   void initState() {
@@ -235,10 +237,32 @@ class _LogViewerState extends ConsumerState<_LogViewer> {
     final logs = ref.watch(provider);
 
     ref.listen<LogsState>(provider, (previous, next) {
-      if (previous?.lines.length != next.lines.length) {
-        _scrollToBottom();
+      final previousLength = previous?.lines.length ?? 0;
+      if (previousLength == next.lines.length || next.lines.isEmpty) return;
+
+      if (!_didInitialScroll) {
+        _didInitialScroll = true;
+        _jumpToBottom();
+        return;
       }
+
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_scroll.hasClients) return;
+        final position = _scroll.position;
+        final atBottom = position.pixels >= position.maxScrollExtent - 48;
+        if (atBottom != _atBottom) {
+          setState(() => _atBottom = atBottom);
+        }
+      });
     });
+
+    if (!_didInitialScroll && logs.lines.isNotEmpty) {
+      _didInitialScroll = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _jumpToBottom();
+      });
+    }
 
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -307,7 +331,23 @@ class _LogViewerState extends ConsumerState<_LogViewer> {
               onRetry: ref.read(provider.notifier).retry,
             ),
           Expanded(
-            child: _LogBody(logs: logs, scroll: _scroll),
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: _LogBody(logs: logs, scroll: _scroll),
+                ),
+                if (!_atBottom && logs.lines.isNotEmpty)
+                  Positioned(
+                    right: 16,
+                    bottom: 16,
+                    child: FilledButton.tonalIcon(
+                      onPressed: _jumpToBottom,
+                      icon: const Icon(Icons.arrow_downward_rounded, size: 18),
+                      label: const Text('Scroll down'),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ],
       ),
@@ -317,19 +357,52 @@ class _LogViewerState extends ConsumerState<_LogViewer> {
   void _handleScroll() {
     if (!_scroll.hasClients) return;
     final position = _scroll.position;
-    _stickToBottom = position.pixels >= position.maxScrollExtent - 48;
+    final atBottom = position.pixels >= position.maxScrollExtent - 48;
+    if (_jumpingToBottom && !atBottom) return;
+    if (atBottom != _atBottom) {
+      setState(() => _atBottom = atBottom);
+    }
   }
 
-  void _scrollToBottom() {
-    if (!_stickToBottom) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scroll.hasClients) return;
-      _scroll.animateTo(
-        _scroll.position.maxScrollExtent,
-        duration: const Duration(milliseconds: 120),
-        curve: Curves.easeOut,
-      );
-    });
+  void _jumpToBottom() {
+    _jumpingToBottom = true;
+    if (_atBottom != true) {
+      setState(() => _atBottom = true);
+    } else {
+      _atBottom = true;
+    }
+
+    var attempts = 0;
+    void jump() {
+      if (!mounted) {
+        _jumpingToBottom = false;
+        return;
+      }
+      if (!_scroll.hasClients) {
+        attempts++;
+        if (attempts < 15) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => jump());
+        } else {
+          _jumpingToBottom = false;
+        }
+        return;
+      }
+      final position = _scroll.position;
+      position.jumpTo(position.maxScrollExtent);
+      attempts++;
+      if (attempts < 15) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => jump());
+      } else {
+        _jumpingToBottom = false;
+        final end = _scroll.position;
+        final atBottom = end.pixels >= end.maxScrollExtent - 48;
+        if (atBottom != _atBottom && mounted) {
+          setState(() => _atBottom = atBottom);
+        }
+      }
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) => jump());
   }
 }
 
