@@ -29,6 +29,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   late final TextEditingController _criticalController;
 
   bool _obscureToken = true;
+  bool _obscureServerUrl = false;
+  bool _showServerUrlInMenus = DockyardSettings.defaultShowServerUrl;
   bool _saving = false;
   bool _testing = false;
   _TestResult? _testResult;
@@ -46,6 +48,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     _criticalController = TextEditingController(
       text: _formatThreshold(session.settings.criticalThreshold),
     );
+    _showServerUrlInMenus = session.settings.showServerUrl;
     _warningController.addListener(_saveThresholdsIfValid);
     _criticalController.addListener(_saveThresholdsIfValid);
   }
@@ -94,13 +97,39 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           keyboardType: TextInputType.url,
                           textInputAction: TextInputAction.next,
                           autocorrect: false,
+                          obscureText: _obscureServerUrl,
                           validator: DockyardSettings.validateServerUrl,
-                          decoration: const InputDecoration(
+                          decoration: InputDecoration(
                             labelText: 'Server URL',
                             hintText: 'http://192.168.1.10:8080',
                             helperText: 'Full URL including scheme and port.',
-                            prefixIcon: Icon(Icons.link_rounded),
+                            prefixIcon: const Icon(Icons.link_rounded),
+                            suffixIcon: IconButton(
+                              tooltip: _obscureServerUrl
+                                  ? 'Show server URL'
+                                  : 'Hide server URL',
+                              onPressed: () => setState(
+                                () => _obscureServerUrl = !_obscureServerUrl,
+                              ),
+                              icon: Icon(
+                                _obscureServerUrl
+                                    ? Icons.visibility_rounded
+                                    : Icons.visibility_off_rounded,
+                                size: 20,
+                              ),
+                            ),
                           ),
+                        ),
+                        const SizedBox(height: 12),
+                        SwitchListTile.adaptive(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Show server URL in other menus'),
+                          subtitle: const Text(
+                            'When off, the daemon address is hidden on overview, '
+                            'metrics, and session tabs.',
+                          ),
+                          value: _showServerUrlInMenus,
+                          onChanged: _setShowServerUrlInMenus,
                         ),
                         const SizedBox(height: 16),
                         TextFormField(
@@ -285,6 +314,17 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     );
   }
 
+  Future<void> _setShowServerUrlInMenus(bool value) async {
+    setState(() => _showServerUrlInMenus = value);
+    if (!mounted) return;
+    final sessionId = ref.read(activeSessionIdProvider);
+    final current = ref.read(sessionSettingsProvider(sessionId));
+    if (current.showServerUrl == value) return;
+    await ref
+        .read(sessionControllerProvider.notifier)
+        .saveSettings(sessionId, current.copyWith(showServerUrl: value));
+  }
+
   void _saveThresholdsIfValid() {
     final warning = DockyardSettings.parseThreshold(_warningController.text);
     final critical = DockyardSettings.parseThreshold(_criticalController.text);
@@ -349,6 +389,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               adminToken: _tokenController.text,
               warningThreshold: warningThreshold,
               criticalThreshold: criticalThreshold,
+              showServerUrl: _showServerUrlInMenus,
             ),
             name: _nameController.text,
           );
@@ -598,7 +639,7 @@ class _LiveStatusSection extends ConsumerWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Endpoint: ${settings.normalizedServerUrl}',
+                  'Endpoint: ${settings.endpointLabel}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodySmall?.copyWith(

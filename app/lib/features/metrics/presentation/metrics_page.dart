@@ -76,9 +76,8 @@ class _MetricsPageState extends ConsumerState<MetricsPage> {
     return PageScaffold(
       title: 'Metrics',
       subtitle: visibleLatest == null
-          ? settings.normalizedServerUrl
-          : '${window.length}-sample window · '
-                '${settings.normalizedServerUrl}',
+          ? settings.endpointLabel
+          : '${window.length}-sample window · ${settings.endpointLabel}',
       actions: [
         IconButton.outlined(
           tooltip: 'Refresh',

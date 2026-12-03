@@ -204,9 +204,12 @@ class _SessionTab extends ConsumerWidget {
     );
     final color = active ? scheme.onSurface : scheme.onSurfaceVariant;
 
+    final tooltip = session.settings.showServerUrl
+        ? '${session.displayName}\n${session.settings.normalizedServerUrl}'
+        : session.displayName;
+
     return Tooltip(
-      message:
-          '${session.displayName}\n${session.settings.normalizedServerUrl}',
+      message: tooltip,
       waitDuration: const Duration(milliseconds: 600),
       child: Listener(
         onPointerDown: (event) {

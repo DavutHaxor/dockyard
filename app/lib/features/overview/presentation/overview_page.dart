@@ -61,7 +61,7 @@ class OverviewPage extends ConsumerWidget {
     if (latest == null) {
       return PageScaffold(
         title: 'Overview',
-        subtitle: settings.normalizedServerUrl,
+        subtitle: settings.endpointLabel,
         actions: actions,
         child: switch (live.status) {
           LiveStatus.error || LiveStatus.reconnecting => Column(
@@ -99,7 +99,7 @@ class OverviewPage extends ConsumerWidget {
 
     return PageScaffold(
       title: 'Overview',
-      subtitle: settings.normalizedServerUrl,
+      subtitle: settings.endpointLabel,
       actions: actions,
       child: SingleChildScrollView(
         padding: const EdgeInsets.only(bottom: 28),

@@ -48,6 +48,7 @@ class DockyardSession {
     'admin_token': settings.adminToken,
     'warning_threshold': settings.warningThreshold,
     'critical_threshold': settings.criticalThreshold,
+    'show_server_url': settings.showServerUrl,
   };
 
   factory DockyardSession.fromJson(Map<String, dynamic> json) {
@@ -59,6 +60,7 @@ class DockyardSession {
     final rawName = json['name'];
     final rawServerUrl = json['server_url'];
     final rawAdminToken = json['admin_token'];
+    final rawShowServerUrl = json['show_server_url'];
 
     var warningThreshold = DockyardSettings.readThreshold(
       json['warning_threshold'],
@@ -83,6 +85,9 @@ class DockyardSession {
         adminToken: rawAdminToken is String ? rawAdminToken : '',
         warningThreshold: warningThreshold,
         criticalThreshold: criticalThreshold,
+        showServerUrl: rawShowServerUrl is bool
+            ? rawShowServerUrl
+            : DockyardSettings.defaultShowServerUrl,
       ).normalized(),
     );
   }
@@ -95,7 +100,8 @@ class DockyardSession {
       other.settings.serverUrl == settings.serverUrl &&
       other.settings.adminToken == settings.adminToken &&
       other.settings.warningThreshold == settings.warningThreshold &&
-      other.settings.criticalThreshold == settings.criticalThreshold;
+      other.settings.criticalThreshold == settings.criticalThreshold &&
+      other.settings.showServerUrl == settings.showServerUrl;
 
   @override
   int get hashCode => Object.hash(
@@ -105,5 +111,6 @@ class DockyardSession {
     settings.adminToken,
     settings.warningThreshold,
     settings.criticalThreshold,
+    settings.showServerUrl,
   );
 }

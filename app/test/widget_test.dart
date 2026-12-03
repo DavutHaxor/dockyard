@@ -93,11 +93,15 @@ void main() {
     await tester.tap(_railLabel('Settings'));
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.text('Save settings'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Save settings'));
     await tester.pumpAndSettle();
     expect(find.text('Admin token is required.'), findsOneWidget);
 
     await tester.enterText(find.byType(TextFormField).first, 'not-a-url');
+    await tester.ensureVisible(find.text('Save settings'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Save settings'));
     await tester.pumpAndSettle();
     expect(

@@ -4,12 +4,14 @@ class DockyardSettings {
     required this.adminToken,
     this.warningThreshold = defaultWarningThreshold,
     this.criticalThreshold = defaultCriticalThreshold,
+    this.showServerUrl = defaultShowServerUrl,
   });
 
   static const defaultServerUrl = 'http://127.0.0.1:8080';
   static const minTokenLength = 16;
   static const defaultWarningThreshold = 75.0;
   static const defaultCriticalThreshold = 90.0;
+  static const defaultShowServerUrl = false;
 
   final String serverUrl;
   final String adminToken;
@@ -20,8 +22,14 @@ class DockyardSettings {
   /// Host resource percentage at which the overview turns critical.
   final double criticalThreshold;
 
+  /// Whether the server URL is shown in menus outside Settings.
+  final bool showServerUrl;
+
   bool get isConfigured =>
       normalizedServerUrl.isNotEmpty && adminToken.trim().isNotEmpty;
+
+  String get endpointLabel =>
+      showServerUrl ? normalizedServerUrl : 'Address hidden';
 
   String get normalizedServerUrl {
     var value = serverUrl.trim();
@@ -36,6 +44,7 @@ class DockyardSettings {
     adminToken: adminToken.trim(),
     warningThreshold: warningThreshold,
     criticalThreshold: criticalThreshold,
+    showServerUrl: showServerUrl,
   );
 
   DockyardSettings copyWith({
@@ -43,11 +52,13 @@ class DockyardSettings {
     String? adminToken,
     double? warningThreshold,
     double? criticalThreshold,
+    bool? showServerUrl,
   }) => DockyardSettings(
     serverUrl: serverUrl ?? this.serverUrl,
     adminToken: adminToken ?? this.adminToken,
     warningThreshold: warningThreshold ?? this.warningThreshold,
     criticalThreshold: criticalThreshold ?? this.criticalThreshold,
+    showServerUrl: showServerUrl ?? this.showServerUrl,
   );
 
   /// Reads a stored percentage, falling back to [fallback] when the value is

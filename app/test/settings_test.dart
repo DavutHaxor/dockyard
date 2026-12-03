@@ -124,5 +124,19 @@ void main() {
       expect(renamed.warningThreshold, 60);
       expect(renamed.criticalThreshold, 85);
     });
+
+    test('hides server URL by default outside settings', () {
+      const settings = DockyardSettings(
+        serverUrl: 'http://example.test:8080',
+        adminToken: '0123456789abcdef',
+      );
+
+      expect(settings.showServerUrl, isFalse);
+      expect(settings.endpointLabel, 'Address hidden');
+      expect(
+        settings.copyWith(showServerUrl: true).endpointLabel,
+        'http://example.test:8080',
+      );
+    });
   });
 }
