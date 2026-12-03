@@ -17,7 +17,7 @@ dockyard/
 │   │   ├── app.dart              # root widget, Material 3 themes, shell
 │   │   ├── api/generated/        # generated from ../../api (do not edit)
 │   │   ├── core/                 # cross-cutting client infrastructure
-│   │   │   ├── config/           # settings model, validation, persistence
+│   │   │   ├── config/           # session model, settings, validation, persistence
 │   │   │   ├── models/           # container and metric DTOs
 │   │   │   ├── network/          # REST client, JWT exchange, WS URI
 │   │   │   ├── state/            # live WebSocket controller, navigation
@@ -104,19 +104,24 @@ features/*/presentation  ->  core/state  ->  core/network  ->  api/generated
 
 ### Client UI architecture
 
-- The shell is a Material 3 `Scaffold` with a permanent left `NavigationRail`
-  (Overview, Containers, Logs, Metrics, Settings). It expands labels when the
-  window is at least 1080 px wide and shows icon labels otherwise.
-- There is intentionally no login route. `SettingsController` persists the
-  server URL and admin token with `shared_preferences`; the API client trades
-  the token for a short-lived JWT and retries once after a `401`.
-- `liveControllerProvider` owns the WebSocket, reconnect backoff, the metric
-  window, and the container list. Any settings change rebuilds the API client
-  and live controller, so saving Settings reconnects automatically.
+- The shell is a Material 3 `Scaffold` with browser-style session tabs across
+  the top and a permanent left `NavigationRail` for the active session
+  (Overview, Containers, Logs, Metrics, Settings). The rail expands labels when
+  the window is at least 1080 px wide and shows icon labels otherwise.
+- There is intentionally no login route. `SessionController` persists the tab
+  list and each session's server URL/admin token with `shared_preferences`,
+  migrating the pre-multi-session keys into the first tab. The API client trades
+  a session's token for a short-lived JWT and retries once after a `401`.
+- API clients, `liveControllerProvider`, section selection, and log providers
+  are Riverpod families keyed by session ID. Every session keeps its own
+  WebSocket, reconnect backoff, metric window, and container list, so switching
+  tabs does not disconnect the others.
+- Settings changes rebuild only that session's API client and live controller,
+  so saving reconnects automatically without disturbing other tabs.
 - Pages read `LiveState` through Riverpod and issue actions through the same
   controller; the daemon pushes the resulting container state back.
 - Hidden sections stay alive with `Offstage`/`TickerMode` so search text and
-  form state survive tab switches without animating in the background.
+  form state survive section switches without animating in the background.
 
 ### Daemon (`daemon/`)
 

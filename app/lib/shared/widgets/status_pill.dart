@@ -16,11 +16,10 @@ class StatusPill extends StatelessWidget {
     LiveStatus.error => 'Offline',
   };
 
-  @override
-  Widget build(BuildContext context) {
+  static Color colorFor(BuildContext context, LiveStatus status) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final color = switch (status) {
+    return switch (status) {
       LiveStatus.disabled => scheme.onSurfaceVariant,
       LiveStatus.connecting || LiveStatus.reconnecting =>
         theme.brightness == Brightness.dark
@@ -32,6 +31,12 @@ class StatusPill extends StatelessWidget {
             : Colors.green.shade700,
       LiveStatus.error => scheme.error,
     };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = colorFor(context, status);
     final label = labelFor(status);
 
     final pill = Container(

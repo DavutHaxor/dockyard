@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/config/settings_controller.dart';
+import '../../../core/config/session_controller.dart';
 import '../../../core/models/container.dart';
 import '../../../core/models/container_log_line.dart';
 import '../../../core/state/live_controller.dart';
@@ -17,7 +17,8 @@ class LogsPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(settingsControllerProvider);
+    final sessionId = ref.watch(activeSessionIdProvider);
+    final settings = ref.watch(activeSettingsProvider);
 
     if (!settings.isConfigured) {
       return PageScaffold(
@@ -30,8 +31,9 @@ class LogsPage extends ConsumerWidget {
               'Add your server URL and admin token to read container logs '
               'from your homelab host.',
           action: FilledButton.icon(
-            onPressed: () => ref.read(selectedSectionProvider.notifier).state =
-                AppSection.settings,
+            onPressed: () =>
+                ref.read(selectedSectionProvider(sessionId).notifier).state =
+                    AppSection.settings,
             icon: const Icon(Icons.tune_rounded),
             label: const Text('Open settings'),
           ),
@@ -39,9 +41,9 @@ class LogsPage extends ConsumerWidget {
       );
     }
 
-    final live = ref.watch(liveControllerProvider);
+    final live = ref.watch(liveControllerProvider(sessionId));
     final containers = live.containers;
-    final selectedId = ref.watch(selectedLogContainerProvider);
+    final selectedId = ref.watch(selectedLogContainerProvider(sessionId));
     final selected = _findContainer(containers, selectedId);
 
     return PageScaffold(
@@ -80,7 +82,12 @@ class LogsPage extends ConsumerWidget {
                   containers: containers,
                   selectedId: selected?.id,
                   onChanged: (id) =>
-                      ref.read(selectedLogContainerProvider.notifier).state =
+                      ref
+                              .read(
+                                selectedLogContainerProvider(sessionId)
+                                    .notifier,
+                              )
+                              .state =
                           id,
                 ),
                 const SizedBox(height: 16),
@@ -94,7 +101,8 @@ class LogsPage extends ConsumerWidget {
                               'lines and follow new output.',
                         )
                       : _LogViewer(
-                          key: ValueKey(selected.id),
+                          key: ValueKey('$sessionId:${selected.id}'),
+                          sessionId: sessionId,
                           container: selected,
                         ),
                 ),
@@ -116,8 +124,9 @@ class LogsPage extends ConsumerWidget {
 
   Future<void> _refresh(BuildContext context, WidgetRef ref) async {
     final messenger = ScaffoldMessenger.of(context);
+    final sessionId = ref.read(activeSessionIdProvider);
     try {
-      await ref.read(liveControllerProvider.notifier).refresh();
+      await ref.read(liveControllerProvider(sessionId).notifier).refresh();
     } catch (error) {
       messenger.showSnackBar(SnackBar(content: Text(error.toString())));
     }
@@ -176,8 +185,13 @@ class _ContainerSelector extends StatelessWidget {
 }
 
 class _LogViewer extends ConsumerStatefulWidget {
-  const _LogViewer({super.key, required this.container});
+  const _LogViewer({
+    super.key,
+    required this.sessionId,
+    required this.container,
+  });
 
+  final String sessionId;
   final DockerContainer container;
 
   @override
@@ -205,7 +219,11 @@ class _LogViewerState extends ConsumerState<_LogViewer> {
   @override
   Widget build(BuildContext context) {
     final follow = widget.container.isRunning;
-    final request = (containerId: widget.container.id, follow: follow);
+    final request = (
+      sessionId: widget.sessionId,
+      containerId: widget.container.id,
+      follow: follow,
+    );
     final provider = logsControllerProvider(request);
     final logs = ref.watch(provider);
 

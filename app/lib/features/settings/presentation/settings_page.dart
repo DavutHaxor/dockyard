@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/config/session_controller.dart';
 import '../../../core/config/settings.dart';
-import '../../../core/config/settings_controller.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/state/live_controller.dart';
 import '../../../core/state/live_state.dart';
@@ -20,6 +20,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _serverController;
   late final TextEditingController _tokenController;
+  late final TextEditingController _nameController;
 
   bool _obscureToken = true;
   bool _saving = false;
@@ -29,15 +30,17 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   @override
   void initState() {
     super.initState();
-    final settings = ref.read(settingsControllerProvider);
-    _serverController = TextEditingController(text: settings.serverUrl);
-    _tokenController = TextEditingController(text: settings.adminToken);
+    final session = ref.read(activeSessionProvider);
+    _serverController = TextEditingController(text: session.settings.serverUrl);
+    _tokenController = TextEditingController(text: session.settings.adminToken);
+    _nameController = TextEditingController(text: session.name);
   }
 
   @override
   void dispose() {
     _serverController.dispose();
     _tokenController.dispose();
+    _nameController.dispose();
     super.dispose();
   }
 
@@ -45,7 +48,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   Widget build(BuildContext context) {
     return PageScaffold(
       title: 'Settings',
-      subtitle: 'Connection details for your Dockyard daemon.',
+      subtitle: 'Connection details for this Dockyard session.',
       child: SingleChildScrollView(
         padding: const EdgeInsets.only(bottom: 28),
         child: Column(
@@ -109,6 +112,20 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           ),
                         ),
                       ],
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  TextFormField(
+                    controller: _nameController,
+                    textInputAction: TextInputAction.done,
+                    onFieldSubmitted: (_) => _save(),
+                    decoration: const InputDecoration(
+                      labelText: 'Session name (optional)',
+                      hintText: 'Home lab',
+                      helperText:
+                          'Shown on the session tab. Defaults to the daemon '
+                          'host name.',
+                      prefixIcon: Icon(Icons.label_outline_rounded),
                     ),
                   ),
                   const SizedBox(height: 20),
@@ -178,13 +195,16 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
     setState(() => _saving = true);
     try {
+      final sessionId = ref.read(activeSessionIdProvider);
       await ref
-          .read(settingsControllerProvider.notifier)
-          .save(
-            DockyardSettings(
+          .read(sessionControllerProvider.notifier)
+          .updateSession(
+            sessionId,
+            settings: DockyardSettings(
               serverUrl: _serverController.text,
               adminToken: _tokenController.text,
             ),
+            name: _nameController.text,
           );
       if (!mounted) return;
       setState(() => _testResult = null);
@@ -257,7 +277,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     if (confirmed != true) return;
 
     _tokenController.clear();
-    await ref.read(settingsControllerProvider.notifier).clearToken();
+    final sessionId = ref.read(activeSessionIdProvider);
+    final settings = ref.read(sessionSettingsProvider(sessionId));
+    await ref
+        .read(sessionControllerProvider.notifier)
+        .saveSettings(sessionId, settings.copyWith(adminToken: ''));
     if (!mounted) return;
     setState(() => _testResult = null);
     ScaffoldMessenger.of(context)
@@ -339,8 +363,9 @@ class _LiveStatusSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(settingsControllerProvider);
-    final live = ref.watch(liveControllerProvider);
+    final sessionId = ref.watch(activeSessionIdProvider);
+    final settings = ref.watch(activeSettingsProvider);
+    final live = ref.watch(liveControllerProvider(sessionId));
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
 
@@ -373,7 +398,9 @@ class _LiveStatusSection extends ConsumerWidget {
               ),
               if (settings.isConfigured)
                 TextButton.icon(
-                  onPressed: ref.read(liveControllerProvider.notifier).retry,
+                  onPressed: ref
+                      .read(liveControllerProvider(sessionId).notifier)
+                      .retry,
                   icon: const Icon(Icons.sync_rounded, size: 18),
                   label: const Text('Reconnect'),
                 ),

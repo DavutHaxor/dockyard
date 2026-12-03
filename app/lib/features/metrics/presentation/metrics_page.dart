@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/config/settings_controller.dart';
+import '../../../core/config/session_controller.dart';
 import '../../../core/models/container_stats_sample.dart';
 import '../../../core/models/metrics_sample.dart';
 import '../../../core/state/live_controller.dart';
@@ -38,7 +38,8 @@ class _MetricsPageState extends ConsumerState<MetricsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final settings = ref.watch(settingsControllerProvider);
+    final sessionId = ref.watch(activeSessionIdProvider);
+    final settings = ref.watch(activeSettingsProvider);
 
     if (!settings.isConfigured) {
       return PageScaffold(
@@ -51,8 +52,9 @@ class _MetricsPageState extends ConsumerState<MetricsPage> {
               'Connect Dockyard to your daemon to stream host metrics in '
               'real time.',
           action: FilledButton.icon(
-            onPressed: () => ref.read(selectedSectionProvider.notifier).state =
-                AppSection.settings,
+            onPressed: () =>
+                ref.read(selectedSectionProvider(sessionId).notifier).state =
+                    AppSection.settings,
             icon: const Icon(Icons.tune_rounded),
             label: const Text('Open settings'),
           ),
@@ -60,7 +62,7 @@ class _MetricsPageState extends ConsumerState<MetricsPage> {
       );
     }
 
-    final live = ref.watch(liveControllerProvider);
+    final live = ref.watch(liveControllerProvider(sessionId));
     final latest = live.latest;
     final window = windowSamples(live.history, _range.duration);
     final visibleLatest = window.isEmpty ? latest : window.last;
@@ -90,7 +92,9 @@ class _MetricsPageState extends ConsumerState<MetricsPage> {
                   ConnectionBanner(
                     status: live.status,
                     message: live.message,
-                    onRetry: ref.read(liveControllerProvider.notifier).retry,
+                    onRetry: ref
+                        .read(liveControllerProvider(sessionId).notifier)
+                        .retry,
                   ),
                   Expanded(
                     child: EmptyState(
@@ -101,7 +105,7 @@ class _MetricsPageState extends ConsumerState<MetricsPage> {
                           'The daemon has not produced a metrics sample yet.',
                       action: OutlinedButton.icon(
                         onPressed: ref
-                            .read(liveControllerProvider.notifier)
+                            .read(liveControllerProvider(sessionId).notifier)
                             .retry,
                         icon: const Icon(Icons.sync_rounded),
                         label: const Text('Reconnect'),
@@ -128,7 +132,9 @@ class _MetricsPageState extends ConsumerState<MetricsPage> {
                     ConnectionBanner(
                       status: live.status,
                       message: live.message,
-                      onRetry: ref.read(liveControllerProvider.notifier).retry,
+                      onRetry: ref
+                          .read(liveControllerProvider(sessionId).notifier)
+                          .retry,
                     ),
                   const _SectionHeader(title: 'Trends'),
                   const SizedBox(height: 12),
@@ -159,8 +165,9 @@ class _MetricsPageState extends ConsumerState<MetricsPage> {
 
   Future<void> _refresh(BuildContext context, WidgetRef ref) async {
     final messenger = ScaffoldMessenger.of(context);
+    final sessionId = ref.read(activeSessionIdProvider);
     try {
-      await ref.read(liveControllerProvider.notifier).refresh();
+      await ref.read(liveControllerProvider(sessionId).notifier).refresh();
     } catch (error) {
       messenger.showSnackBar(SnackBar(content: Text(error.toString())));
     }

@@ -5,6 +5,7 @@ app runs on your Linux desktop.
 
 - Live CPU, memory, disk, load, and uptime metrics
 - Container list with start, stop, restart, and live logs
+- Multi-session tabs for several daemons at once
 - REST + WebSocket API protected by a token
 
 ## Requirements

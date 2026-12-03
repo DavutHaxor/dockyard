@@ -1,9 +1,25 @@
+import 'dart:convert';
+
 import 'package:dockyard/app.dart';
-import 'package:dockyard/core/config/settings_controller.dart';
+import 'package:dockyard/core/config/session_controller.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+String _sessionsJson(List<String> names) => jsonEncode({
+  'active': 'session-0',
+  'sessions': [
+    for (var index = 0; index < names.length; index++)
+      {
+        'id': 'session-$index',
+        'name': names[index],
+        'server_url': 'http://session$index.test:8080',
+        'admin_token': '',
+      },
+  ],
+});
 
 Future<void> _pumpApp(
   WidgetTester tester, {
@@ -102,5 +118,86 @@ void main() {
     await tester.tap(_railLabel('Logs'));
     await tester.pumpAndSettle();
     expect(find.text('No daemon configured'), findsOneWidget);
+  });
+
+  testWidgets('switches sessions with ctrl+number and ctrl+tab', (
+    tester,
+  ) async {
+    await _pumpApp(
+      tester,
+      preferences: {
+        'dockyard.sessions.v2': _sessionsJson(['Alpha', 'Beta']),
+      },
+    );
+
+    expect(find.text('Alpha'), findsOneWidget);
+    expect(find.text('Beta'), findsOneWidget);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+
+    await tester.tap(_railLabel('Settings'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('http://session1.test:8080'), findsWidgets);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+
+    await tester.tap(_railLabel('Settings'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('http://session0.test:8080'), findsWidgets);
+  });
+
+  testWidgets('opens the add session dialog and validates it', (tester) async {
+    await _pumpApp(tester);
+
+    await tester.tap(find.byTooltip('New session (daemon)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add session'), findsWidgets);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Add session'));
+    await tester.pumpAndSettle();
+    expect(find.text('Admin token is required.'), findsOneWidget);
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add session'), findsNothing);
+  });
+
+  testWidgets('closes a session tab', (tester) async {
+    await _pumpApp(
+      tester,
+      preferences: {
+        'dockyard.sessions.v2': _sessionsJson(['Alpha', 'Beta']),
+      },
+    );
+
+    expect(find.text('Alpha'), findsOneWidget);
+    expect(find.text('Beta'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Close session').first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Alpha'), findsNothing);
+    expect(find.text('Beta'), findsOneWidget);
+  });
+
+  testWidgets('shows a scrollbar when session tabs overflow', (tester) async {
+    await _pumpApp(
+      tester,
+      preferences: {
+        'dockyard.sessions.v2': _sessionsJson([
+          for (var index = 1; index <= 10; index++) 'Session $index',
+        ]),
+      },
+    );
+    await tester.pumpAndSettle();
+
+    final scrollbar = tester.widget<Scrollbar>(find.byType(Scrollbar).first);
+    expect(scrollbar.thumbVisibility, isTrue);
   });
 }

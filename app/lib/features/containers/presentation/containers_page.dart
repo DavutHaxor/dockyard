@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/config/settings_controller.dart';
+import '../../../core/config/session_controller.dart';
 import '../../../core/models/container.dart';
 import '../../../core/state/live_controller.dart';
 import '../../../core/state/live_state.dart';
@@ -45,7 +45,8 @@ class _ContainersPageState extends ConsumerState<ContainersPage> {
 
   @override
   Widget build(BuildContext context) {
-    final settings = ref.watch(settingsControllerProvider);
+    final sessionId = ref.watch(activeSessionIdProvider);
+    final settings = ref.watch(activeSettingsProvider);
 
     if (!settings.isConfigured) {
       return PageScaffold(
@@ -58,8 +59,9 @@ class _ContainersPageState extends ConsumerState<ContainersPage> {
               'Add your server URL and admin token to see the containers '
               'running on your homelab host.',
           action: FilledButton.icon(
-            onPressed: () => ref.read(selectedSectionProvider.notifier).state =
-                AppSection.settings,
+            onPressed: () =>
+                ref.read(selectedSectionProvider(sessionId).notifier).state =
+                    AppSection.settings,
             icon: const Icon(Icons.tune_rounded),
             label: const Text('Open settings'),
           ),
@@ -67,7 +69,7 @@ class _ContainersPageState extends ConsumerState<ContainersPage> {
       );
     }
 
-    final live = ref.watch(liveControllerProvider);
+    final live = ref.watch(liveControllerProvider(sessionId));
     final filtered = _applyFilter(live.containers);
     final showBanner =
         live.status == LiveStatus.error ||
@@ -92,7 +94,9 @@ class _ContainersPageState extends ConsumerState<ContainersPage> {
             ConnectionBanner(
               status: live.status,
               message: live.message,
-              onRetry: ref.read(liveControllerProvider.notifier).retry,
+              onRetry: ref
+                  .read(liveControllerProvider(sessionId).notifier)
+                  .retry,
             ),
           if (live.containers.isNotEmpty) ...[
             _SummaryChips(containers: live.containers),
@@ -141,11 +145,16 @@ class _ContainersPageState extends ConsumerState<ContainersPage> {
                             _performAction(container, ContainerAction.restart),
                         onLogs: () {
                           ref
-                                  .read(selectedLogContainerProvider.notifier)
+                                  .read(
+                                    selectedLogContainerProvider(sessionId)
+                                        .notifier,
+                                  )
                                   .state =
                               container.id;
-                          ref.read(selectedSectionProvider.notifier).state =
-                              AppSection.logs;
+                          ref
+                              .read(selectedSectionProvider(sessionId).notifier)
+                              .state = AppSection
+                              .logs;
                         },
                       );
                     },
@@ -199,8 +208,9 @@ class _ContainersPageState extends ConsumerState<ContainersPage> {
 
   Future<void> _refresh(BuildContext context) async {
     final messenger = ScaffoldMessenger.of(context);
+    final sessionId = ref.read(activeSessionIdProvider);
     try {
-      await ref.read(liveControllerProvider.notifier).refresh();
+      await ref.read(liveControllerProvider(sessionId).notifier).refresh();
     } catch (error) {
       messenger.showSnackBar(SnackBar(content: Text(error.toString())));
     }
@@ -211,9 +221,10 @@ class _ContainersPageState extends ConsumerState<ContainersPage> {
     ContainerAction action,
   ) async {
     final messenger = ScaffoldMessenger.of(context);
+    final sessionId = ref.read(activeSessionIdProvider);
     try {
       await ref
-          .read(liveControllerProvider.notifier)
+          .read(liveControllerProvider(sessionId).notifier)
           .performAction(container.id, action);
       messenger.showSnackBar(
         SnackBar(

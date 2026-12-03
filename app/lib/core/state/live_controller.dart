@@ -5,8 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import '../config/session_controller.dart';
 import '../config/settings.dart';
-import '../config/settings_controller.dart';
 import '../models/container.dart';
 import '../models/container_stats.dart';
 import '../models/container_stats_sample.dart';
@@ -440,19 +440,21 @@ class LiveController extends StateNotifier<LiveState> {
   }
 }
 
-final apiClientProvider = Provider<ApiClient>((ref) {
-  final settings = ref.watch(settingsControllerProvider);
+final apiClientProvider = Provider.autoDispose.family<ApiClient, String>((
+  ref,
+  sessionId,
+) {
+  final settings = ref.watch(sessionSettingsProvider(sessionId));
   final client = ApiClient(settings: settings);
   ref.onDispose(client.close);
   return client;
 });
 
-final liveControllerProvider = StateNotifierProvider<LiveController, LiveState>(
-  (ref) {
-    final settings = ref.watch(settingsControllerProvider);
-    final api = ref.watch(apiClientProvider);
-    final controller = LiveController(api, settings);
-    controller.start();
-    return controller;
-  },
-);
+final liveControllerProvider = StateNotifierProvider.autoDispose
+    .family<LiveController, LiveState, String>((ref, sessionId) {
+      final settings = ref.watch(sessionSettingsProvider(sessionId));
+      final api = ref.watch(apiClientProvider(sessionId));
+      final controller = LiveController(api, settings);
+      controller.start();
+      return controller;
+    });

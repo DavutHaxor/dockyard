@@ -1,0 +1,101 @@
+import 'package:dockyard/core/config/session.dart';
+import 'package:dockyard/core/config/session_controller.dart';
+import 'package:dockyard/core/config/settings.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('migrates the previous single-connection settings', () async {
+    SharedPreferences.setMockInitialValues({
+      'dockyard.server_url': 'http://192.168.1.20:8080/',
+      'dockyard.admin_token': '0123456789abcdef',
+    });
+    final preferences = await SharedPreferences.getInstance();
+    final controller = SessionController(preferences);
+    addTearDown(controller.dispose);
+
+    expect(controller.state.sessions, hasLength(1));
+    final session = controller.state.active;
+    expect(session.id, 'default');
+    expect(session.settings.serverUrl, 'http://192.168.1.20:8080');
+    expect(session.settings.adminToken, '0123456789abcdef');
+    expect(session.settings.isConfigured, isTrue);
+    expect(session.displayName, '192.168.1.20:8080');
+  });
+
+  test('adds, updates, selects, and persists sessions', () async {
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    final controller = SessionController(preferences);
+    addTearDown(controller.dispose);
+
+    final first = controller.state.active;
+    final added = await controller.add(
+      name: '  Home lab  ',
+      settings: const DockyardSettings(
+        serverUrl: ' https://dockyard.example.test:8443/// ',
+        adminToken: '  fedcba9876543210  ',
+      ),
+    );
+
+    expect(controller.state.sessions, hasLength(2));
+    expect(controller.state.activeId, added.id);
+    expect(added.name, 'Home lab');
+    expect(added.settings.serverUrl, 'https://dockyard.example.test:8443');
+    expect(added.settings.adminToken, 'fedcba9876543210');
+
+    await controller.updateSession(added.id, name: 'Remote');
+    expect(controller.state.active.name, 'Remote');
+
+    await controller.select(first.id);
+    expect(controller.state.activeId, first.id);
+
+    final reloaded = SessionController(preferences);
+    addTearDown(reloaded.dispose);
+    expect(reloaded.state.sessions, hasLength(2));
+    expect(reloaded.state.activeId, first.id);
+    expect(reloaded.state.sessionById(added.id)?.name, 'Remote');
+    expect(
+      reloaded.state.sessionById(added.id)?.settings.serverUrl,
+      'https://dockyard.example.test:8443',
+    );
+  });
+
+  test('removes a session and keeps at least one tab', () async {
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    final controller = SessionController(preferences);
+    addTearDown(controller.dispose);
+
+    final first = controller.state.active;
+    final second = await controller.add(
+      settings: const DockyardSettings(
+        serverUrl: 'http://second.test:8080',
+        adminToken: '0123456789abcdef',
+      ),
+    );
+
+    await controller.remove(first.id);
+    expect(controller.state.sessions, hasLength(1));
+    expect(controller.state.activeId, second.id);
+
+    await controller.remove(second.id);
+    expect(controller.state.sessions, hasLength(1));
+  });
+
+  test('falls back to the host label when no custom name is set', () {
+    const session = DockyardSession(
+      id: 'one',
+      settings: DockyardSettings(
+        serverUrl: 'http://192.168.1.10:8080/',
+        adminToken: '0123456789abcdef',
+      ),
+    );
+
+    expect(session.displayName, '192.168.1.10:8080');
+    expect(session.hostLabel, '192.168.1.10:8080');
+    expect(session.copyWith(name: 'NAS').displayName, 'NAS');
+  });
+}

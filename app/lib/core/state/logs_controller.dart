@@ -210,12 +210,12 @@ class LogsController extends StateNotifier<LogsState> {
   }
 }
 
-typedef LogsRequest = ({String containerId, bool follow});
+typedef LogsRequest = ({String sessionId, String containerId, bool follow});
 
 final logsControllerProvider = StateNotifierProvider.autoDispose
     .family<LogsController, LogsState, LogsRequest>((ref, request) {
       final controller = LogsController(
-        ref.watch(apiClientProvider),
+        ref.watch(apiClientProvider(request.sessionId)),
         request.containerId,
         follow: request.follow,
       );
@@ -223,4 +223,6 @@ final logsControllerProvider = StateNotifierProvider.autoDispose
       return controller;
     });
 
-final selectedLogContainerProvider = StateProvider<String?>((ref) => null);
+final selectedLogContainerProvider = StateProvider.family<String?, String>(
+  (ref, sessionId) => null,
+);

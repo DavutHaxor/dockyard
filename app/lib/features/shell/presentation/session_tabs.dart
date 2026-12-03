@@ -1,0 +1,422 @@
+import 'dart:async';
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/config/session.dart';
+import '../../../core/config/session_controller.dart';
+import '../../../core/config/settings.dart';
+import '../../../core/state/live_controller.dart';
+import '../../../core/state/live_state.dart';
+import '../../../shared/widgets/status_pill.dart';
+
+/// Browser-style session tabs. Every tab owns an independent daemon
+/// connection, so switching tabs does not tear down the other sessions.
+class SessionTabs extends ConsumerStatefulWidget {
+  const SessionTabs({super.key});
+
+  @override
+  ConsumerState<SessionTabs> createState() => _SessionTabsState();
+}
+
+class _SessionTabsState extends ConsumerState<SessionTabs> {
+  final _scroll = ScrollController();
+  final _tabKeys = <String, GlobalKey>{};
+  String? _lastActiveId;
+  bool _showScrollbar = false;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(sessionControllerProvider);
+    final scheme = Theme.of(context).colorScheme;
+
+    if (_lastActiveId != state.activeId) {
+      _lastActiveId = state.activeId;
+      _ensureVisible(state.activeId);
+    }
+
+    return Container(
+      height: 54,
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        border: Border(
+          bottom: BorderSide(
+            color: scheme.outlineVariant.withValues(alpha: 0.6),
+          ),
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: NotificationListener<ScrollMetricsNotification>(
+              onNotification: (notification) {
+                final overflowing = notification.metrics.maxScrollExtent > 0.5;
+                if (overflowing != _showScrollbar) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted && overflowing != _showScrollbar) {
+                      setState(() => _showScrollbar = overflowing);
+                    }
+                  });
+                }
+                return false;
+              },
+              child: Scrollbar(
+                controller: _scroll,
+                thumbVisibility: _showScrollbar,
+                trackVisibility: _showScrollbar,
+                thickness: 4,
+                child: Listener(
+                  onPointerSignal: _handlePointerSignal,
+                  child: SingleChildScrollView(
+                    controller: _scroll,
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.fromLTRB(8, 6, 8, 1),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        for (final session in state.sessions)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 4),
+                            child: _SessionTab(
+                              key: _keyFor(session.id),
+                              session: session,
+                              active: session.id == state.activeId,
+                              canClose: state.sessions.length > 1,
+                              onSelect: () => unawaited(
+                                ref
+                                    .read(sessionControllerProvider.notifier)
+                                    .select(session.id),
+                              ),
+                              onClose: () => unawaited(
+                                ref
+                                    .read(sessionControllerProvider.notifier)
+                                    .remove(session.id),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          VerticalDivider(
+            width: 1,
+            color: scheme.outlineVariant.withValues(alpha: 0.5),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: IconButton(
+              tooltip: 'New session (daemon)',
+              onPressed: () => _addSession(context),
+              icon: const Icon(Icons.add_rounded),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  GlobalKey _keyFor(String sessionId) => _tabKeys.putIfAbsent(
+    sessionId,
+    () => GlobalKey(debugLabel: 'session-tab-$sessionId'),
+  );
+
+  void _ensureVisible(String sessionId) {
+    final key = _keyFor(sessionId);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final context = key.currentContext;
+      if (context == null) return;
+      Scrollable.ensureVisible(
+        context,
+        alignment: 0.5,
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+      );
+    });
+  }
+
+  void _handlePointerSignal(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent) return;
+    GestureBinding.instance.pointerSignalResolver.register(event, (event) {
+      if (!_scroll.hasClients) return;
+      final scrollEvent = event as PointerScrollEvent;
+      final delta = scrollEvent.scrollDelta.dy != 0
+          ? scrollEvent.scrollDelta.dy
+          : scrollEvent.scrollDelta.dx;
+      if (delta == 0) return;
+
+      final position = _scroll.position;
+      final target = (position.pixels + delta).clamp(
+        position.minScrollExtent,
+        position.maxScrollExtent,
+      );
+      if (target != position.pixels) _scroll.jumpTo(target);
+    });
+  }
+
+  Future<void> _addSession(BuildContext context) async {
+    final draft = await showDialog<_NewSessionDraft>(
+      context: context,
+      builder: (context) => const _AddSessionDialog(),
+    );
+    if (draft == null || !mounted) return;
+
+    final session = await ref
+        .read(sessionControllerProvider.notifier)
+        .add(settings: draft.settings, name: draft.name);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('Added ${session.displayName}.')));
+  }
+}
+
+class _SessionTab extends ConsumerWidget {
+  const _SessionTab({
+    super.key,
+    required this.session,
+    required this.active,
+    required this.canClose,
+    required this.onSelect,
+    required this.onClose,
+  });
+
+  final DockyardSession session;
+  final bool active;
+  final bool canClose;
+  final VoidCallback onSelect;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final status = ref.watch(
+      liveControllerProvider(session.id).select((state) => state.status),
+    );
+    final color = active ? scheme.onSurface : scheme.onSurfaceVariant;
+
+    return Tooltip(
+      message:
+          '${session.displayName}\n${session.settings.normalizedServerUrl}',
+      waitDuration: const Duration(milliseconds: 600),
+      child: Listener(
+        onPointerDown: (event) {
+          if (event.buttons == kMiddleMouseButton && canClose) onClose();
+        },
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: onSelect,
+            borderRadius: BorderRadius.circular(10),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 140),
+              width: 196,
+              height: 40,
+              padding: const EdgeInsets.fromLTRB(12, 0, 6, 0),
+              decoration: BoxDecoration(
+                color: active
+                    ? scheme.surface
+                    : scheme.surfaceContainerLow.withValues(alpha: 0.3),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: active
+                      ? scheme.outlineVariant.withValues(alpha: 0.75)
+                      : Colors.transparent,
+                ),
+              ),
+              child: Row(
+                children: [
+                  _SessionStatusDot(status: status),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Text(
+                      session.displayName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: color,
+                        fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                  if (canClose)
+                    Tooltip(
+                      message: 'Close session',
+                      child: InkResponse(
+                        onTap: onClose,
+                        radius: 14,
+                        child: Padding(
+                          padding: const EdgeInsets.all(4),
+                          child: Icon(
+                            Icons.close_rounded,
+                            size: 16,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    const SizedBox(width: 4),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SessionStatusDot extends StatelessWidget {
+  const _SessionStatusDot({required this.status});
+
+  final LiveStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = StatusPill.colorFor(context, status);
+    return Tooltip(
+      message: StatusPill.labelFor(status),
+      child: Container(
+        width: 8,
+        height: 8,
+        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      ),
+    );
+  }
+}
+
+class _NewSessionDraft {
+  const _NewSessionDraft({required this.name, required this.settings});
+
+  final String name;
+  final DockyardSettings settings;
+}
+
+class _AddSessionDialog extends StatefulWidget {
+  const _AddSessionDialog();
+
+  @override
+  State<_AddSessionDialog> createState() => _AddSessionDialogState();
+}
+
+class _AddSessionDialogState extends State<_AddSessionDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _serverController = TextEditingController(
+    text: DockyardSettings.defaultServerUrl,
+  );
+  final _tokenController = TextEditingController();
+  final _nameController = TextEditingController();
+
+  bool _obscureToken = true;
+
+  @override
+  void dispose() {
+    _serverController.dispose();
+    _tokenController.dispose();
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Add session'),
+      content: SizedBox(
+        width: 440,
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: _serverController,
+                autofocus: true,
+                keyboardType: TextInputType.url,
+                textInputAction: TextInputAction.next,
+                autocorrect: false,
+                validator: DockyardSettings.validateServerUrl,
+                decoration: const InputDecoration(
+                  labelText: 'Server URL',
+                  hintText: 'http://192.168.1.10:8080',
+                  prefixIcon: Icon(Icons.link_rounded),
+                ),
+              ),
+              const SizedBox(height: 14),
+              TextFormField(
+                controller: _tokenController,
+                obscureText: _obscureToken,
+                autocorrect: false,
+                enableSuggestions: false,
+                textInputAction: TextInputAction.next,
+                validator: DockyardSettings.validateAdminToken,
+                decoration: InputDecoration(
+                  labelText: 'Admin token',
+                  hintText: 'DOCKYARD_ADMIN_TOKEN',
+                  prefixIcon: const Icon(Icons.key_rounded),
+                  suffixIcon: IconButton(
+                    tooltip: _obscureToken ? 'Show token' : 'Hide token',
+                    onPressed: () =>
+                        setState(() => _obscureToken = !_obscureToken),
+                    icon: Icon(
+                      _obscureToken
+                          ? Icons.visibility_rounded
+                          : Icons.visibility_off_rounded,
+                      size: 20,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              TextFormField(
+                controller: _nameController,
+                textInputAction: TextInputAction.done,
+                onFieldSubmitted: (_) => _submit(),
+                decoration: const InputDecoration(
+                  labelText: 'Session name (optional)',
+                  hintText: 'Home lab',
+                  helperText: 'Defaults to the daemon host name.',
+                  prefixIcon: Icon(Icons.label_outline_rounded),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton.icon(
+          onPressed: _submit,
+          icon: const Icon(Icons.add_rounded, size: 18),
+          label: const Text('Add session'),
+        ),
+      ],
+    );
+  }
+
+  void _submit() {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    Navigator.of(context).pop(
+      _NewSessionDraft(
+        name: _nameController.text.trim(),
+        settings: DockyardSettings(
+          serverUrl: _serverController.text,
+          adminToken: _tokenController.text,
+        ).normalized(),
+      ),
+    );
+  }
+}

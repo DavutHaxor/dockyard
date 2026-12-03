@@ -4,11 +4,14 @@ Flutter desktop client for the Dockyard daemon. Linux is the first target; web
 and mobile can be added later with
 `fvm flutter create --platforms=web,android,ios,macos,windows .`.
 
-The UI uses Material 3 and a permanent left navigation rail with five sections:
-**Overview**, **Containers**, **Logs**, **Metrics**, and **Settings**. There is
-no login screen: the server URL and admin token live in Settings, and the
-client signs in in the background, retries expired sessions once, and reconnects
-the WebSocket with exponential backoff.
+The UI uses Material 3, browser-style session tabs across the top, and a
+permanent left navigation rail with five sections: **Overview**, **Containers**,
+**Logs**, **Metrics**, and **Settings**. Each tab is an independent daemon
+connection with its own server URL, token, JWT, WebSocket, section state, and
+logs, so several hosts can stay connected at once. There is no login screen: the
+server URL and admin token live in Settings, and the client signs in in the
+background, retries expired sessions once, and reconnects the WebSocket with
+exponential backoff.
 
 ## Running
 
@@ -27,10 +30,17 @@ fvm install
 ```
 
 On first launch, open **Settings**, enter the daemon URL and admin token, then
-save. The Overview page links to Settings until a token is configured.
+save. The Overview page links to Settings until a token is configured. To monitor
+another daemon, use the **+** button at the right of the session tab strip.
 
 ## What the app does
 
+- **Sessions**: each top tab owns its own daemon connection. Tabs show a live
+  status dot, can be closed with the tab button or a middle click, and scroll
+  horizontally with a scrollbar once they overflow. `Ctrl+1`–`Ctrl+9` select the
+  first nine tabs, `Ctrl+0` selects the tenth, and `Ctrl+Tab` /
+  `Ctrl+Shift+Tab` cycle forward and backward. Metric and container sockets stay
+  connected for every tab; log streams only run for the visible tab.
 - **Overview**: metric tiles with sparklines, host details, and a container
   preview. It shows a setup prompt when no token is configured.
 - **Containers**: search and filter the daemon's container list; start, stop,
@@ -57,14 +67,14 @@ lib/
 ├── app.dart                     MaterialApp, Material 3 themes, shell
 ├── api/generated/               reserved for generated API models
 ├── core/
-│   ├── config/                  settings model, validation, persistence
+│   ├── config/                  session model, settings, validation, persistence
 │   ├── models/                  container and metric DTOs
 │   ├── network/                 REST client, session exchange, WS URI
-│   ├── state/                   live WebSocket state, navigation provider
+│   ├── state/                   live WebSocket state, navigation providers
 │   ├── theme/                   light and dark Material 3 themes
 │   └── utils/                   byte/percent/time formatters
 ├── features/
-│   ├── shell/presentation/      left NavigationRail and page host
+│   ├── shell/presentation/      session tabs, left NavigationRail, page host
 │   ├── overview/presentation/   dashboard and setup prompt
 │   ├── containers/presentation/ list, search, filters, actions
 │   ├── logs/presentation/       container selector and live log terminal
@@ -73,10 +83,12 @@ lib/
 └── shared/widgets/              reusable presentation widgets
 ```
 
-State management is Riverpod 2 (`flutter_riverpod`). The settings controller is
-a `StateNotifier` backed by `SharedPreferences`; `liveControllerProvider`
-recreates the API client and WebSocket connection whenever settings change.
-Hand-written models mirror `../api/openapi.yaml`.
+State management is Riverpod 2 (`flutter_riverpod`). `SessionController` owns the
+tab list and persists it to `SharedPreferences`, migrating the old single-server
+keys into the first session. The API client, live WebSocket controller, section
+selection, and log selection/stream are all provider families keyed by session
+ID, so every tab keeps its own connection and state. Hand-written models mirror
+`../api/openapi.yaml`.
 
 ## Checks
 

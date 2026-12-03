@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/config/settings_controller.dart';
+import '../../../core/config/session_controller.dart';
 import '../../../core/models/container.dart';
 import '../../../core/models/metrics_sample.dart';
 import '../../../core/state/live_controller.dart';
@@ -20,8 +20,9 @@ class OverviewPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(settingsControllerProvider);
-    final live = ref.watch(liveControllerProvider);
+    final sessionId = ref.watch(activeSessionIdProvider);
+    final settings = ref.watch(activeSettingsProvider);
+    final live = ref.watch(liveControllerProvider(sessionId));
 
     if (!settings.isConfigured) {
       return PageScaffold(
@@ -34,8 +35,9 @@ class OverviewPage extends ConsumerWidget {
               'Add the daemon URL and admin token in Settings. Dockyard signs '
               'in automatically and keeps the dashboard live in the background.',
           action: FilledButton.icon(
-            onPressed: () => ref.read(selectedSectionProvider.notifier).state =
-                AppSection.settings,
+            onPressed: () =>
+                ref.read(selectedSectionProvider(sessionId).notifier).state =
+                    AppSection.settings,
             icon: const Icon(Icons.tune_rounded),
             label: const Text('Open settings'),
           ),
@@ -66,7 +68,9 @@ class OverviewPage extends ConsumerWidget {
               ConnectionBanner(
                 status: live.status,
                 message: live.message,
-                onRetry: ref.read(liveControllerProvider.notifier).retry,
+                onRetry: ref
+                    .read(liveControllerProvider(sessionId).notifier)
+                    .retry,
               ),
               Expanded(
                 child: EmptyState(
@@ -77,7 +81,9 @@ class OverviewPage extends ConsumerWidget {
                       'The daemon is not sending metrics yet. It may still be '
                           'starting or Docker may be unavailable.',
                   action: OutlinedButton.icon(
-                    onPressed: ref.read(liveControllerProvider.notifier).retry,
+                    onPressed: ref
+                        .read(liveControllerProvider(sessionId).notifier)
+                        .retry,
                     icon: const Icon(Icons.sync_rounded),
                     label: const Text('Reconnect'),
                   ),
@@ -104,7 +110,9 @@ class OverviewPage extends ConsumerWidget {
               ConnectionBanner(
                 status: live.status,
                 message: live.message,
-                onRetry: ref.read(liveControllerProvider.notifier).retry,
+                onRetry: ref
+                    .read(liveControllerProvider(sessionId).notifier)
+                    .retry,
               ),
             _HealthBanner(sample: latest, stoppedContainers: stoppedContainers),
             const SizedBox(height: 20),
@@ -124,7 +132,9 @@ class OverviewPage extends ConsumerWidget {
                         '${live.containers.length} total',
               trailing: TextButton.icon(
                 onPressed: () =>
-                    ref.read(selectedSectionProvider.notifier).state =
+                    ref
+                            .read(selectedSectionProvider(sessionId).notifier)
+                            .state =
                         AppSection.containers,
                 icon: const Icon(Icons.arrow_forward_rounded, size: 18),
                 label: const Text('View all'),
@@ -143,8 +153,9 @@ class OverviewPage extends ConsumerWidget {
 
   Future<void> _refresh(BuildContext context, WidgetRef ref) async {
     final messenger = ScaffoldMessenger.of(context);
+    final sessionId = ref.read(activeSessionIdProvider);
     try {
-      await ref.read(liveControllerProvider.notifier).refresh();
+      await ref.read(liveControllerProvider(sessionId).notifier).refresh();
     } catch (error) {
       messenger.showSnackBar(SnackBar(content: Text(error.toString())));
     }

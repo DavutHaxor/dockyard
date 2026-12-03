@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/config/session_controller.dart';
 import '../../../core/state/live_controller.dart';
 import '../../../core/state/navigation.dart';
 import '../../../shared/widgets/status_pill.dart';
@@ -9,12 +11,114 @@ import '../../logs/presentation/logs_page.dart';
 import '../../metrics/presentation/metrics_page.dart';
 import '../../overview/presentation/overview_page.dart';
 import '../../settings/presentation/settings_page.dart';
+import 'session_tabs.dart';
 
-/// Desktop shell: a permanent navigation rail on the left with the five
-/// sections of the app. There is deliberately no login route; connection
-/// details live on the Settings page.
+/// Desktop shell: session tabs across the top, then a permanent navigation rail
+/// for the active session's five sections.
 class AppShell extends ConsumerWidget {
   const AppShell({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sessions = ref.watch(sessionControllerProvider);
+
+    return CallbackShortcuts(
+      bindings: _shortcutBindings(ref, sessions),
+      child: Focus(
+        autofocus: true,
+        child: Scaffold(
+          body: SafeArea(
+            child: Column(
+              children: [
+                const SessionTabs(),
+                Expanded(
+                  child: _SessionShell(
+                    key: ValueKey(sessions.activeId),
+                    sessionId: sessions.activeId,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Map<ShortcutActivator, VoidCallback> _shortcutBindings(
+    WidgetRef ref,
+    SessionState state,
+  ) {
+    final controller = ref.read(sessionControllerProvider.notifier);
+    final sessions = state.sessions;
+
+    void selectAt(int index) {
+      if (index < 0 || index >= sessions.length) return;
+      controller.select(sessions[index].id);
+    }
+
+    void cycle(int direction) {
+      if (sessions.length < 2) return;
+      final current = sessions.indexWhere(
+        (session) => session.id == state.activeId,
+      );
+      final next = (current + direction) % sessions.length;
+      controller.select(sessions[next].id);
+    }
+
+    const digits = [
+      LogicalKeyboardKey.digit1,
+      LogicalKeyboardKey.digit2,
+      LogicalKeyboardKey.digit3,
+      LogicalKeyboardKey.digit4,
+      LogicalKeyboardKey.digit5,
+      LogicalKeyboardKey.digit6,
+      LogicalKeyboardKey.digit7,
+      LogicalKeyboardKey.digit8,
+      LogicalKeyboardKey.digit9,
+    ];
+    const numpad = [
+      LogicalKeyboardKey.numpad1,
+      LogicalKeyboardKey.numpad2,
+      LogicalKeyboardKey.numpad3,
+      LogicalKeyboardKey.numpad4,
+      LogicalKeyboardKey.numpad5,
+      LogicalKeyboardKey.numpad6,
+      LogicalKeyboardKey.numpad7,
+      LogicalKeyboardKey.numpad8,
+      LogicalKeyboardKey.numpad9,
+    ];
+
+    final bindings = <ShortcutActivator, VoidCallback>{
+      const SingleActivator(LogicalKeyboardKey.tab, control: true): () =>
+          cycle(1),
+      const SingleActivator(
+        LogicalKeyboardKey.tab,
+        control: true,
+        shift: true,
+      ): () =>
+          cycle(-1),
+      const SingleActivator(LogicalKeyboardKey.digit0, control: true): () =>
+          selectAt(9),
+      const SingleActivator(LogicalKeyboardKey.numpad0, control: true): () =>
+          selectAt(9),
+    };
+
+    for (var index = 0; index < digits.length; index++) {
+      bindings[SingleActivator(digits[index], control: true)] = () =>
+          selectAt(index);
+      bindings[SingleActivator(numpad[index], control: true)] = () =>
+          selectAt(index);
+    }
+
+    return bindings;
+  }
+}
+
+class _SessionShell extends ConsumerWidget {
+  const _SessionShell({super.key, required this.sessionId});
+
+  final String sessionId;
 
   static const _pages = <Widget>[
     OverviewPage(),
@@ -26,85 +130,81 @@ class AppShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final section = ref.watch(selectedSectionProvider);
+    final section = ref.watch(selectedSectionProvider(sessionId));
 
-    return Scaffold(
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final extended = constraints.maxWidth >= 1080;
-            return Row(
-              children: [
-                NavigationRail(
-                  extended: extended,
-                  minExtendedWidth: 232,
-                  selectedIndex: section.index,
-                  labelType: extended
-                      ? NavigationRailLabelType.none
-                      : NavigationRailLabelType.all,
-                  leading: Padding(
-                    padding: EdgeInsets.fromLTRB(12, 12, 12, extended ? 8 : 20),
-                    child: _Brand(extended: extended),
-                  ),
-                  leadingAtTop: true,
-                  trailingAtBottom: true,
-                  trailing: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
-                    child: _RailStatus(extended: extended),
-                  ),
-                  onDestinationSelected: (index) {
-                    ref.read(selectedSectionProvider.notifier).state =
-                        AppSection.values[index];
-                  },
-                  destinations: const [
-                    NavigationRailDestination(
-                      icon: Icon(Icons.space_dashboard_outlined),
-                      selectedIcon: Icon(Icons.space_dashboard_rounded),
-                      label: Text('Overview'),
-                    ),
-                    NavigationRailDestination(
-                      icon: Icon(Icons.inventory_2_outlined),
-                      selectedIcon: Icon(Icons.inventory_2_rounded),
-                      label: Text('Containers'),
-                    ),
-                    NavigationRailDestination(
-                      icon: Icon(Icons.terminal_outlined),
-                      selectedIcon: Icon(Icons.terminal_rounded),
-                      label: Text('Logs'),
-                    ),
-                    NavigationRailDestination(
-                      icon: Icon(Icons.insights_outlined),
-                      selectedIcon: Icon(Icons.insights_rounded),
-                      label: Text('Metrics'),
-                    ),
-                    NavigationRailDestination(
-                      icon: Icon(Icons.tune_outlined),
-                      selectedIcon: Icon(Icons.tune_rounded),
-                      label: Text('Settings'),
-                    ),
-                  ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final extended = constraints.maxWidth >= 1080;
+        return Row(
+          children: [
+            NavigationRail(
+              extended: extended,
+              minExtendedWidth: 232,
+              selectedIndex: section.index,
+              labelType: extended
+                  ? NavigationRailLabelType.none
+                  : NavigationRailLabelType.all,
+              leading: Padding(
+                padding: EdgeInsets.fromLTRB(12, 12, 12, extended ? 8 : 20),
+                child: _Brand(extended: extended),
+              ),
+              leadingAtTop: true,
+              trailingAtBottom: true,
+              trailing: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
+                child: _RailStatus(sessionId: sessionId, extended: extended),
+              ),
+              onDestinationSelected: (index) {
+                ref.read(selectedSectionProvider(sessionId).notifier).state =
+                    AppSection.values[index];
+              },
+              destinations: const [
+                NavigationRailDestination(
+                  icon: Icon(Icons.space_dashboard_outlined),
+                  selectedIcon: Icon(Icons.space_dashboard_rounded),
+                  label: Text('Overview'),
                 ),
-                const VerticalDivider(width: 1),
-                Expanded(
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      for (var index = 0; index < _pages.length; index++)
-                        Offstage(
-                          offstage: section.index != index,
-                          child: TickerMode(
-                            enabled: section.index == index,
-                            child: _pages[index],
-                          ),
-                        ),
-                    ],
-                  ),
+                NavigationRailDestination(
+                  icon: Icon(Icons.inventory_2_outlined),
+                  selectedIcon: Icon(Icons.inventory_2_rounded),
+                  label: Text('Containers'),
+                ),
+                NavigationRailDestination(
+                  icon: Icon(Icons.terminal_outlined),
+                  selectedIcon: Icon(Icons.terminal_rounded),
+                  label: Text('Logs'),
+                ),
+                NavigationRailDestination(
+                  icon: Icon(Icons.insights_outlined),
+                  selectedIcon: Icon(Icons.insights_rounded),
+                  label: Text('Metrics'),
+                ),
+                NavigationRailDestination(
+                  icon: Icon(Icons.tune_outlined),
+                  selectedIcon: Icon(Icons.tune_rounded),
+                  label: Text('Settings'),
                 ),
               ],
-            );
-          },
-        ),
-      ),
+            ),
+            const VerticalDivider(width: 1),
+            Expanded(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  for (var index = 0; index < _pages.length; index++)
+                    Offstage(
+                      offstage: section.index != index,
+                      child: TickerMode(
+                        enabled: section.index == index,
+                        child: _pages[index],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -174,14 +274,17 @@ class _Brand extends StatelessWidget {
 }
 
 class _RailStatus extends ConsumerWidget {
-  const _RailStatus({required this.extended});
+  const _RailStatus({required this.sessionId, required this.extended});
 
+  final String sessionId;
   final bool extended;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final live = ref.watch(liveControllerProvider);
+    final status = ref.watch(
+      liveControllerProvider(sessionId).select((state) => state.status),
+    );
 
-    return StatusPill(status: live.status, compact: !extended);
+    return StatusPill(status: status, compact: !extended);
   }
 }

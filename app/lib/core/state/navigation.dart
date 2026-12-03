@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 enum AppSection { overview, containers, logs, metrics, settings }
 
-final selectedSectionProvider = StateProvider<AppSection>(
-  (ref) => AppSection.overview,
+/// Each session remembers which section was open when the user last viewed it.
+final selectedSectionProvider = StateProvider.family<AppSection, String>(
+  (ref, sessionId) => AppSection.overview,
 );
