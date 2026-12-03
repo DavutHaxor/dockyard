@@ -77,9 +77,12 @@ class _SessionTabsState extends ConsumerState<SessionTabs> {
                   child: SingleChildScrollView(
                     controller: _scroll,
                     scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.fromLTRB(8, 6, 8, 1),
+                    // The 1 px bottom border is part of the container's 54 px
+                    // height, so the scrollable area is 53 px tall. A 7/6 split
+                    // keeps the 40 px tabs visually centered.
+                    padding: const EdgeInsets.fromLTRB(8, 7, 8, 6),
                     child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         for (final session in state.sessions)
                           Padding(
@@ -344,9 +347,7 @@ class _AddSessionDialog extends StatefulWidget {
 
 class _AddSessionDialogState extends State<_AddSessionDialog> {
   final _formKey = GlobalKey<FormState>();
-  final _serverController = TextEditingController(
-    text: DockyardSettings.defaultServerUrl,
-  );
+  final _serverController = TextEditingController();
   final _tokenController = TextEditingController();
   final _nameController = TextEditingController();
 
@@ -381,6 +382,10 @@ class _AddSessionDialogState extends State<_AddSessionDialog> {
                 decoration: const InputDecoration(
                   labelText: 'Server URL',
                   hintText: 'http://192.168.1.10:8080',
+                  helperText:
+                      'Leave the URL and token blank to create an empty '
+                      'session you can configure later.',
+                  helperMaxLines: 2,
                   prefixIcon: Icon(Icons.link_rounded),
                 ),
               ),
@@ -440,13 +445,22 @@ class _AddSessionDialogState extends State<_AddSessionDialog> {
   }
 
   void _submit() {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+    final serverUrl = _serverController.text.trim();
+    final adminToken = _tokenController.text.trim();
+    final isEmptySession = serverUrl.isEmpty && adminToken.isEmpty;
+
+    // A blank form creates a session with no daemon yet. As soon as either
+    // field is filled, both must be valid so tabs don't end up half-configured.
+    if (!isEmptySession && !(_formKey.currentState?.validate() ?? false)) {
+      return;
+    }
+
     Navigator.of(context).pop(
       _NewSessionDraft(
         name: _nameController.text.trim(),
         settings: DockyardSettings(
-          serverUrl: _serverController.text,
-          adminToken: _tokenController.text,
+          serverUrl: serverUrl,
+          adminToken: adminToken,
         ).normalized(),
       ),
     );

@@ -80,7 +80,7 @@ static void my_application_activate(GApplication* application) {
   }
 
   gtk_window_set_default_size(window, 1280, 720);
-  gtk_window_fullscreen(window);
+  gtk_window_maximize(window);
   g_signal_connect(window, "key-press-event",
                    G_CALLBACK(my_application_key_press), nullptr);
 

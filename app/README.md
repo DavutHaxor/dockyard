@@ -33,7 +33,7 @@ On first launch, open **Settings**, enter the daemon URL and admin token, then
 save. The Overview page links to Settings until a token is configured. To monitor
 another daemon, use the **+** button after the last session tab.
 
-The Linux window starts fullscreen. Press `F11` to toggle fullscreen, or
+The Linux window starts maximized. Press `F11` to toggle fullscreen, or
 `Escape` to leave it.
 
 ## What the app does
@@ -42,8 +42,10 @@ The Linux window starts fullscreen. Press `F11` to toggle fullscreen, or
   status dot, can be closed with the tab button or a middle click, and scroll
   horizontally with a scrollbar once they overflow. `Ctrl+1`–`Ctrl+9` select the
   first nine tabs, `Ctrl+0` selects the tenth, and `Ctrl+Tab` /
-  `Ctrl+Shift+Tab` cycle forward and backward. Metric and container sockets stay
-  connected for every tab; log streams only run for the visible tab.
+  `Ctrl+Shift+Tab` cycle forward and backward. Submitting the add dialog with
+  the URL and token blank creates an empty session you can configure later.
+  Metric and container sockets stay connected for every tab; log streams only
+  run for the visible tab.
 - **Overview**: metric tiles with sparklines, host details, and a container
   preview. It shows a setup prompt when no token is configured.
 - **Containers**: search and filter the daemon's container list; start, stop,

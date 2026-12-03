@@ -22,18 +22,19 @@ connection** or **Save settings**. The session and live WebSocket connection
 run in the background.
 
 To monitor more than one daemon, press **+** just after the last session tab.
-Every tab keeps its own metrics/container WebSocket alive, so switching
-tabs does not reconnect or lose history. Container log streams pause while a
-tab is hidden and resume when you return. `Ctrl+1`–`Ctrl+9` select the first
-nine tabs, `Ctrl+0` selects the tenth, and `Ctrl+Tab` / `Ctrl+Shift+Tab` cycle.
-Tabs that overflow scroll horizontally; use the scrollbar or the mouse wheel
-over the tab strip.
+Leave the URL and token blank to create an empty session, then fill it in from
+**Settings**. Every tab keeps its own metrics/container WebSocket alive, so
+switching tabs does not reconnect or lose history. Container log streams pause
+while a tab is hidden and resume when you return. `Ctrl+1`–`Ctrl+9` select the
+first nine tabs, `Ctrl+0` selects the tenth, and `Ctrl+Tab` / `Ctrl+Shift+Tab`
+cycle. Tabs that overflow scroll horizontally; use the scrollbar or the mouse
+wheel over the tab strip.
 
 Use **Containers → Logs** on any container, or open the **Logs** section and
 pick a container there. Running containers stream new output; stopped
 containers show a snapshot.
 
-The Linux window opens fullscreen. Press `F11` to toggle fullscreen, or `Escape`
+The Linux window opens maximized. Press `F11` to toggle fullscreen, or `Escape`
 to leave it.
 
 The admin token is stored in the desktop app's local preferences. Use a

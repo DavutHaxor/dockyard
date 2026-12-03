@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:dockyard/app.dart';
 import 'package:dockyard/core/config/session_controller.dart';
+import 'package:dockyard/features/shell/presentation/session_tabs.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -152,7 +153,7 @@ void main() {
     expect(find.textContaining('http://session0.test:8080'), findsWidgets);
   });
 
-  testWidgets('opens the add session dialog and validates it', (tester) async {
+  testWidgets('adds an empty session when the form is blank', (tester) async {
     await _pumpApp(tester);
 
     await tester.tap(find.byTooltip('New session (daemon)'));
@@ -161,7 +162,26 @@ void main() {
 
     await tester.tap(find.widgetWithText(FilledButton, 'Add session'));
     await tester.pumpAndSettle();
-    expect(find.text('Admin token is required.'), findsOneWidget);
+
+    expect(find.text('Add session'), findsNothing);
+    expect(find.byTooltip('Close session'), findsNWidgets(2));
+  });
+
+  testWidgets('validates the other field when a session is partly filled', (
+    tester,
+  ) async {
+    await _pumpApp(tester);
+
+    await tester.tap(find.byTooltip('New session (daemon)'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byType(TextFormField).at(1),
+      '0123456789abcdef',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Add session'));
+    await tester.pumpAndSettle();
+    expect(find.text('Server URL is required.'), findsOneWidget);
 
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
@@ -199,5 +219,29 @@ void main() {
 
     final scrollbar = tester.widget<Scrollbar>(find.byType(Scrollbar).first);
     expect(scrollbar.thumbVisibility, isTrue);
+  });
+
+  testWidgets('vertically centers session tabs in the tab strip', (
+    tester,
+  ) async {
+    await _pumpApp(
+      tester,
+      preferences: {
+        'dockyard.sessions.v2': _sessionsJson(['Alpha']),
+      },
+    );
+
+    final strip = tester.getRect(find.byType(SessionTabs));
+    final tab = tester.getRect(
+      find
+          .ancestor(
+            of: find.text('Alpha'),
+            matching: find.byType(AnimatedContainer),
+          )
+          .first,
+    );
+
+    expect(tab.height, 40);
+    expect(tab.center.dy, closeTo(strip.center.dy, 0.5));
   });
 }
