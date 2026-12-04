@@ -89,6 +89,7 @@ class OverviewPage extends ConsumerWidget {
       title: 'Overview',
       subtitle: settings.endpointLabel,
       child: SingleChildScrollView(
+        physics: const NeverScrollableScrollPhysics(),
         padding: const EdgeInsets.only(bottom: 28),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -386,8 +387,8 @@ class _SystemCard extends StatelessWidget {
                     icon: Icons.speed_rounded,
                     label: 'Load average',
                     value:
-                        '${formatLoad(sample.load1)} / '
-                        '${formatLoad(sample.load5)} / '
+                        '${formatLoad(sample.load1)} · '
+                        '${formatLoad(sample.load5)} · '
                         '${formatLoad(sample.load15)}',
                   ),
                   _InfoItem(
@@ -401,6 +402,12 @@ class _SystemCard extends StatelessWidget {
                     icon: Icons.developer_board_rounded,
                     label: 'Memory free',
                     value: formatBytes(sample.memory.availableBytes),
+                  ),
+                  _InfoItem(
+                    width: itemWidth,
+                    icon: Icons.storage_rounded,
+                    label: 'Disk used',
+                    value: formatBytes(sample.disk.usedBytes),
                   ),
                   _InfoItem(
                     width: itemWidth,
@@ -535,7 +542,9 @@ class _ContainerPreview extends StatelessWidget {
       );
     }
 
-    final preview = containers.take(5).toList(growable: false);
+    final alphabetical = [...containers]
+      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    final preview = alphabetical.take(3).toList(growable: false);
 
     return Card(
       margin: EdgeInsets.zero,
@@ -557,19 +566,6 @@ class _ContainerPreview extends StatelessWidget {
                 color: scheme.outlineVariant.withValues(alpha: 0.55),
               ),
           ],
-          if (containers.length > preview.length)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 10, 20, 14),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  '+${containers.length - preview.length} more containers',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ),
         ],
       ),
     );

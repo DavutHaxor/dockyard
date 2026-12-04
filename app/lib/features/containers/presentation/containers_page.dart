@@ -92,10 +92,6 @@ class _ContainersPageState extends ConsumerState<ContainersPage> {
                   .read(liveControllerProvider(sessionId).notifier)
                   .retry,
             ),
-          if (live.containers.isNotEmpty) ...[
-            _SummaryChips(containers: live.containers),
-            const SizedBox(height: 14),
-          ],
           _Filters(
             searchController: _search,
             filter: _filter,
@@ -277,96 +273,6 @@ class _ContainersPageState extends ConsumerState<ContainersPage> {
         message: 'Couldn’t ${action.label.toLowerCase()} ${container.name}',
       );
     }
-  }
-}
-
-class _SummaryChips extends StatelessWidget {
-  const _SummaryChips({required this.containers});
-
-  final List<DockerContainer> containers;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final running = containers.where((container) => container.isRunning).length;
-    final paused = containers.where((container) => container.isPaused).length;
-    final stopped = containers.where((container) => container.isStopped).length;
-    final runningColor = scheme.primary;
-    final pausedColor = theme.brightness == Brightness.dark
-        ? Colors.orange.shade300
-        : Colors.orange.shade800;
-
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        _SummaryChip(label: 'Running', count: running, color: runningColor),
-        _SummaryChip(label: 'Paused', count: paused, color: pausedColor),
-        _SummaryChip(
-          label: 'Stopped',
-          count: stopped,
-          color: scheme.onSurfaceVariant,
-        ),
-        _SummaryChip(
-          label: 'Total',
-          count: containers.length,
-          color: scheme.primary,
-        ),
-      ],
-    );
-  }
-}
-
-class _SummaryChip extends StatelessWidget {
-  const _SummaryChip({
-    required this.label,
-    required this.count,
-    required this.color,
-  });
-
-  final String label;
-  final int count;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: color.withValues(alpha: 0.24)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 7),
-          Text(
-            '$count',
-            style: theme.textTheme.labelLarge?.copyWith(
-              color: color,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(width: 5),
-          Text(
-            label,
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ),
-    );
   }
 }
 

@@ -414,6 +414,7 @@ class _ChartCard extends StatelessWidget {
                 Text(
                   formatValue(value),
                   style: theme.textTheme.titleLarge?.copyWith(
+                    color: color,
                     fontWeight: FontWeight.w600,
                     letterSpacing: -0.4,
                   ),
