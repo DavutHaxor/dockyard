@@ -144,10 +144,12 @@ void main() {
     expect(find.text('Appearance'), findsOneWidget);
     expect(find.text('Background'), findsOneWidget);
     expect(find.text('Accent'), findsOneWidget);
-    expect(find.byTooltip('Ocean blue'), findsOneWidget);
-    expect(find.byTooltip('Blue'), findsOneWidget);
-    expect(find.byTooltip('Rose'), findsOneWidget);
-    expect(find.byTooltip('Cyan'), findsOneWidget);
+    expect(find.byType(Slider), findsNWidgets(2));
+    expect(find.byKey(const ValueKey('background-blue')), findsOneWidget);
+    expect(find.byKey(const ValueKey('accent-blue')), findsOneWidget);
+    expect(find.byKey(const ValueKey('accent-red')), findsOneWidget);
+    expect(find.byKey(const ValueKey('accent-cyan')), findsOneWidget);
+    expect(find.byKey(const ValueKey('accent-black')), findsOneWidget);
   });
 
   testWidgets('changing a swatch updates the app theme', (tester) async {
@@ -156,7 +158,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final appearance = find.text('Appearance');
-    final red = find.byTooltip('Red');
+    final red = find.byKey(const ValueKey('accent-red'));
     await tester.ensureVisible(appearance);
     await tester.pumpAndSettle();
     await tester.ensureVisible(red);

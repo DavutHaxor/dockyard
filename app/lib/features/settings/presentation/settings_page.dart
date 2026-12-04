@@ -586,26 +586,35 @@ class _AppearanceSection extends ConsumerWidget {
       title: 'Appearance',
       subtitle:
           'Pick the background and accent used across every session. '
-          'Changes apply immediately.',
+          'Intensity controls how soft or vivid the colors appear.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _ColorChoiceRow(
             title: 'Background',
+            kind: 'background',
             selected: appearance.background,
-            choices: ThemePalette.backgrounds,
+            choices: ThemePalette.colors,
+            intensity: appearance.backgroundIntensity,
             onSelected: (choice) =>
                 unawaited(controller.selectBackground(choice)),
+            onIntensityChanged: (value) =>
+                unawaited(controller.setBackgroundIntensity(value)),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 22),
           _ColorChoiceRow(
             title: 'Accent',
+            kind: 'accent',
             selected: appearance.accent,
-            choices: ThemePalette.accents,
+            choices: ThemePalette.colors,
+            intensity: appearance.accentIntensity,
             onSelected: (choice) => unawaited(controller.selectAccent(choice)),
+            onIntensityChanged: (value) =>
+                unawaited(controller.setAccentIntensity(value)),
           ),
           const SizedBox(height: 16),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Icon(
                 Icons.tips_and_updates_outlined,
@@ -616,7 +625,8 @@ class _AppearanceSection extends ConsumerWidget {
               Expanded(
                 child: Text(
                   'Accent colors drive buttons, charts, active tabs, and '
-                  'focus rings.',
+                  'focus rings. Lower intensity softens toward the default '
+                  'Material tone; higher intensity keeps the full color.',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: scheme.onSurfaceVariant,
                     height: 1.4,
@@ -634,23 +644,30 @@ class _AppearanceSection extends ConsumerWidget {
 class _ColorChoiceRow extends StatelessWidget {
   const _ColorChoiceRow({
     required this.title,
+    required this.kind,
     required this.selected,
     required this.choices,
+    required this.intensity,
     required this.onSelected,
+    required this.onIntensityChanged,
   });
 
   final String title;
+  final String kind;
   final ThemeColorChoice selected;
   final List<ThemeColorChoice> choices;
+  final double intensity;
   final ValueChanged<ThemeColorChoice> onSelected;
+  final ValueChanged<double> onIntensityChanged;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final percent = (intensity.clamp(0.0, 1.0) * 100).round();
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
@@ -671,20 +688,62 @@ class _ColorChoiceRow extends StatelessWidget {
                 ),
               ),
             ),
+            Text(
+              '$percent%',
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
           ],
         ),
         const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
+        Container(
+          height: 40,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(11),
+            border: Border.all(
+              color: scheme.outlineVariant.withValues(alpha: 0.8),
+            ),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final choice in choices)
+                Expanded(
+                  child: _ColorSegment(
+                    key: ValueKey('$kind-${choice.id}'),
+                    color: choice.seed,
+                    label: choice.label,
+                    selected: choice.id == selected.id,
+                    onTap: () => onSelected(choice),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
           children: [
-            for (final choice in choices)
-              _ColorSwatch(
-                color: choice.seed,
-                label: choice.label,
-                selected: choice.id == selected.id,
-                onTap: () => onSelected(choice),
+            Text(
+              'Soft',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: scheme.onSurfaceVariant,
               ),
+            ),
+            Expanded(
+              child: Slider(
+                value: intensity.clamp(0.0, 1.0),
+                onChanged: onIntensityChanged,
+                label: '$percent%',
+              ),
+            ),
+            Text(
+              'Vivid',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
           ],
         ),
       ],
@@ -692,8 +751,9 @@ class _ColorChoiceRow extends StatelessWidget {
   }
 }
 
-class _ColorSwatch extends StatelessWidget {
-  const _ColorSwatch({
+class _ColorSegment extends StatelessWidget {
+  const _ColorSegment({
+    super.key,
     required this.color,
     required this.label,
     required this.selected,
@@ -707,11 +767,10 @@ class _ColorSwatch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final foreground =
         ThemeData.estimateBrightnessForColor(color) == Brightness.dark
         ? Colors.white
-        : Colors.black87;
+        : Colors.black;
 
     return Tooltip(
       message: label,
@@ -722,32 +781,35 @@ class _ColorSwatch extends StatelessWidget {
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
           child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
             onTap: onTap,
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 120),
-              width: 32,
-              height: 32,
               decoration: BoxDecoration(
                 color: color,
-                borderRadius: BorderRadius.circular(9),
-                border: Border.all(
-                  color: selected
-                      ? scheme.onSurface
-                      : scheme.outlineVariant.withValues(alpha: 0.7),
-                  width: selected ? 2.5 : 1,
-                ),
-                boxShadow: selected
-                    ? [
-                        BoxShadow(
-                          color: scheme.onSurface.withValues(alpha: 0.14),
-                          blurRadius: 0,
-                          spreadRadius: 3,
-                        ),
-                      ]
+                border: selected
+                    ? Border.all(
+                        color: foreground.withValues(alpha: 0.9),
+                        width: 2,
+                      )
                     : null,
               ),
               child: selected
-                  ? Icon(Icons.check_rounded, size: 16, color: foreground)
+                  ? Center(
+                      child: Container(
+                        width: 20,
+                        height: 20,
+                        decoration: BoxDecoration(
+                          color: foreground.withValues(alpha: 0.16),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          Icons.check_rounded,
+                          size: 14,
+                          color: foreground,
+                        ),
+                      ),
+                    )
                   : null,
             ),
           ),

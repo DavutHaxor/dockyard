@@ -19,37 +19,74 @@ abstract final class AppTheme {
     required Brightness brightness,
     required Color background,
     required Color accent,
+    double backgroundIntensity = AppThemeState.defaultBackgroundIntensity,
+    double accentIntensity = AppThemeState.defaultAccentIntensity,
   }) {
     final accentScheme = ColorScheme.fromSeed(
       seedColor: accent,
       brightness: brightness,
     );
-    final backgroundScheme = ColorScheme.fromSeed(
-      seedColor: background,
+
+    // Material's default tonal palette mutes the seed considerably. Blend the
+    // generated roles toward a vivid seed-derived color so choosing red really
+    // produces red charts, buttons, and tabs instead of a dusty brown.
+    final accentMix = accentIntensity.clamp(0.0, 1.0);
+    final primary = Color.lerp(
+      accentScheme.primary,
+      _vivid(accent, brightness),
+      accentMix,
+    )!;
+    final secondary = Color.lerp(
+      accentScheme.secondary,
+      _vivid(
+        accent,
+        brightness,
+        hueShift: 24,
+        toneShift: 0.05,
+        saturationShift: -0.1,
+      ),
+      accentMix,
+    )!;
+    final tertiary = Color.lerp(
+      accentScheme.tertiary,
+      _vivid(
+        accent,
+        brightness,
+        hueShift: -28,
+        toneShift: -0.05,
+        saturationShift: -0.16,
+      ),
+      accentMix,
+    )!;
+
+    final surfaces = _BackgroundSurfaces.build(
+      seed: background,
       brightness: brightness,
+      intensity: backgroundIntensity,
     );
 
-    // Accent colors own interactive elements and charts; the background choice
-    // owns neutral surfaces, outlines, and text. Mixing the two keeps the
-    // accent vivid while letting the whole shell take on the chosen tint.
     final scheme = accentScheme.copyWith(
-      surface: backgroundScheme.surface,
-      onSurface: backgroundScheme.onSurface,
-      onSurfaceVariant: backgroundScheme.onSurfaceVariant,
-      surfaceDim: backgroundScheme.surfaceDim,
-      surfaceBright: backgroundScheme.surfaceBright,
-      surfaceContainerLowest: backgroundScheme.surfaceContainerLowest,
-      surfaceContainerLow: backgroundScheme.surfaceContainerLow,
-      surfaceContainer: backgroundScheme.surfaceContainer,
-      surfaceContainerHigh: backgroundScheme.surfaceContainerHigh,
-      surfaceContainerHighest: backgroundScheme.surfaceContainerHighest,
-      outline: backgroundScheme.outline,
-      outlineVariant: backgroundScheme.outlineVariant,
-      inverseSurface: backgroundScheme.inverseSurface,
-      onInverseSurface: backgroundScheme.onInverseSurface,
-      surfaceTint: backgroundScheme.surfaceTint,
-      shadow: backgroundScheme.shadow,
-      scrim: backgroundScheme.scrim,
+      primary: primary,
+      onPrimary: _onColor(primary),
+      secondary: secondary,
+      onSecondary: _onColor(secondary),
+      tertiary: tertiary,
+      onTertiary: _onColor(tertiary),
+      surface: surfaces.surface,
+      onSurface: surfaces.onSurface,
+      onSurfaceVariant: surfaces.onSurfaceVariant,
+      surfaceDim: surfaces.surfaceDim,
+      surfaceBright: surfaces.surfaceBright,
+      surfaceContainerLowest: surfaces.containerLowest,
+      surfaceContainerLow: surfaces.containerLow,
+      surfaceContainer: surfaces.container,
+      surfaceContainerHigh: surfaces.containerHigh,
+      surfaceContainerHighest: surfaces.containerHighest,
+      outline: surfaces.outline,
+      outlineVariant: surfaces.outlineVariant,
+      inverseSurface: surfaces.inverseSurface,
+      onInverseSurface: surfaces.onInverseSurface,
+      surfaceTint: primary,
     );
 
     final inputBorder = OutlineInputBorder(
@@ -70,6 +107,7 @@ abstract final class AppTheme {
         thickness: 1,
         space: 1,
       ),
+      iconTheme: IconThemeData(color: scheme.onSurface),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: scheme.surfaceContainerHighest.withValues(alpha: 0.35),
@@ -134,8 +172,8 @@ abstract final class AppTheme {
       ),
       chipTheme: ChipThemeData(
         backgroundColor: scheme.surfaceContainerHighest.withValues(alpha: 0.4),
-        selectedColor: scheme.primary.withValues(alpha: 0.16),
-        secondarySelectedColor: scheme.primary.withValues(alpha: 0.16),
+        selectedColor: scheme.primary.withValues(alpha: 0.22),
+        secondarySelectedColor: scheme.primary.withValues(alpha: 0.22),
         side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.65)),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
         labelStyle: TextStyle(
@@ -160,6 +198,13 @@ abstract final class AppTheme {
         ),
         unselectedLabelTextStyle: TextStyle(color: scheme.onSurfaceVariant),
       ),
+      sliderTheme: SliderThemeData(
+        activeTrackColor: scheme.primary,
+        thumbColor: scheme.primary,
+        inactiveTrackColor: scheme.primary.withValues(alpha: 0.18),
+        overlayColor: scheme.primary.withValues(alpha: 0.12),
+        trackHeight: 4,
+      ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         width: 420,
@@ -172,6 +217,141 @@ abstract final class AppTheme {
         radius: const Radius.circular(8),
         thickness: const WidgetStatePropertyAll(6),
       ),
+    );
+  }
+
+  /// Builds a vivid version of [seed] that stays legible in the given
+  /// [brightness]. Neutral seeds (black/gray) become tonal grays instead of
+  /// picking up an artificial hue.
+  static Color _vivid(
+    Color seed,
+    Brightness brightness, {
+    double hueShift = 0,
+    double toneShift = 0,
+    double saturationShift = 0,
+  }) {
+    final hsl = HSLColor.fromColor(seed);
+    if (hsl.saturation < 0.08) {
+      final base = brightness == Brightness.light ? 0.16 : 0.82;
+      final lightness = (base + toneShift).clamp(0.0, 1.0);
+      return HSLColor.fromAHSL(1, 0, 0, lightness).toColor();
+    }
+
+    final baseLightness = brightness == Brightness.light ? 0.46 : 0.66;
+    final lightness = (baseLightness + toneShift).clamp(0.12, 0.92);
+    final saturation = (hsl.saturation + saturationShift).clamp(0.45, 1.0);
+    final hue = (hsl.hue + hueShift) % 360;
+    return HSLColor.fromAHSL(1, hue, saturation, lightness).toColor();
+  }
+
+  static Color _onColor(Color color) =>
+      ThemeData.estimateBrightnessForColor(color) == Brightness.dark
+      ? Colors.white
+      : Colors.black;
+}
+
+/// Surfaces derived from the chosen background seed. At intensity `0` the
+/// result matches Material's soft tonal surface; at `1` the surface itself is
+/// the chosen color. Text and outlines are recomputed from the final surface
+/// so dark choices such as black stay readable.
+class _BackgroundSurfaces {
+  const _BackgroundSurfaces({
+    required this.surface,
+    required this.onSurface,
+    required this.onSurfaceVariant,
+    required this.surfaceDim,
+    required this.surfaceBright,
+    required this.containerLowest,
+    required this.containerLow,
+    required this.container,
+    required this.containerHigh,
+    required this.containerHighest,
+    required this.outline,
+    required this.outlineVariant,
+    required this.inverseSurface,
+    required this.onInverseSurface,
+  });
+
+  final Color surface;
+  final Color onSurface;
+  final Color onSurfaceVariant;
+  final Color surfaceDim;
+  final Color surfaceBright;
+  final Color containerLowest;
+  final Color containerLow;
+  final Color container;
+  final Color containerHigh;
+  final Color containerHighest;
+  final Color outline;
+  final Color outlineVariant;
+  final Color inverseSurface;
+  final Color onInverseSurface;
+
+  factory _BackgroundSurfaces.build({
+    required Color seed,
+    required Brightness brightness,
+    required double intensity,
+  }) {
+    final scheme = ColorScheme.fromSeed(
+      seedColor: seed,
+      brightness: brightness,
+    );
+    final mix = intensity.clamp(0.0, 1.0);
+    final surface = Color.lerp(scheme.surface, seed, mix)!;
+    final isLight =
+        ThemeData.estimateBrightnessForColor(surface) == Brightness.light;
+
+    Color lighten(Color base, double amount) =>
+        Color.lerp(base, Colors.white, amount)!;
+    Color darken(Color base, double amount) =>
+        Color.lerp(base, Colors.black, amount)!;
+
+    final containerLowest = isLight
+        ? lighten(surface, 0.28)
+        : darken(surface, 0.18);
+    final containerLow = isLight
+        ? lighten(surface, 0.14)
+        : lighten(surface, 0.05);
+    final container = isLight ? surface : lighten(surface, 0.09);
+    final containerHigh = isLight
+        ? darken(surface, 0.05)
+        : lighten(surface, 0.14);
+    final containerHighest = isLight
+        ? darken(surface, 0.10)
+        : lighten(surface, 0.20);
+    final surfaceDim = isLight ? darken(surface, 0.08) : darken(surface, 0.12);
+    final surfaceBright = isLight
+        ? lighten(surface, 0.08)
+        : lighten(surface, 0.14);
+
+    final onSurface = isLight
+        ? const Color(0xFF16181D)
+        : const Color(0xFFF4F5F7);
+    final onSurfaceVariant = Color.lerp(onSurface, surface, 0.38)!;
+    final outline = Color.lerp(onSurface, surface, 0.58)!;
+    final outlineVariant = Color.lerp(onSurface, surface, 0.78)!;
+    final inverseSurface = isLight
+        ? const Color(0xFF16181D)
+        : const Color(0xFFF4F5F7);
+    final onInverseSurface = isLight
+        ? const Color(0xFFF4F5F7)
+        : const Color(0xFF16181D);
+
+    return _BackgroundSurfaces(
+      surface: surface,
+      onSurface: onSurface,
+      onSurfaceVariant: onSurfaceVariant,
+      surfaceDim: surfaceDim,
+      surfaceBright: surfaceBright,
+      containerLowest: containerLowest,
+      containerLow: containerLow,
+      container: container,
+      containerHigh: containerHigh,
+      containerHighest: containerHighest,
+      outline: outline,
+      outlineVariant: outlineVariant,
+      inverseSurface: inverseSurface,
+      onInverseSurface: onInverseSurface,
     );
   }
 }

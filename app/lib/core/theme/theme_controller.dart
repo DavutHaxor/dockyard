@@ -27,6 +27,20 @@ class ThemeController extends StateNotifier<AppThemeState> {
     await _persist();
   }
 
+  Future<void> setBackgroundIntensity(double value) async {
+    final next = value.clamp(0.0, 1.0);
+    if (next == state.backgroundIntensity) return;
+    state = state.copyWith(backgroundIntensity: next);
+    await _persist();
+  }
+
+  Future<void> setAccentIntensity(double value) async {
+    final next = value.clamp(0.0, 1.0);
+    if (next == state.accentIntensity) return;
+    state = state.copyWith(accentIntensity: next);
+    await _persist();
+  }
+
   static AppThemeState _load(SharedPreferences preferences) {
     final raw = preferences.getString(_themeKey);
     if (raw != null && raw.isNotEmpty) {
@@ -35,11 +49,21 @@ class ThemeController extends StateNotifier<AppThemeState> {
         if (decoded is Map<String, dynamic>) {
           final background = decoded['background'];
           final accent = decoded['accent'];
+          final backgroundIntensity = decoded['backgroundIntensity'];
+          final accentIntensity = decoded['accentIntensity'];
           return AppThemeState(
             background: ThemePalette.background(
               background is String ? background : null,
             ),
             accent: ThemePalette.accent(accent is String ? accent : null),
+            backgroundIntensity: _intensity(
+              backgroundIntensity,
+              AppThemeState.defaultBackgroundIntensity,
+            ),
+            accentIntensity: _intensity(
+              accentIntensity,
+              AppThemeState.defaultAccentIntensity,
+            ),
           );
         }
       } catch (_) {
@@ -49,6 +73,11 @@ class ThemeController extends StateNotifier<AppThemeState> {
     return const AppThemeState();
   }
 
+  static double _intensity(Object? value, double fallback) {
+    if (value is num) return value.toDouble().clamp(0.0, 1.0).toDouble();
+    return fallback;
+  }
+
   Future<void> _persist() {
     final write = _pendingWrite.then(
       (_) => _preferences.setString(
@@ -56,6 +85,8 @@ class ThemeController extends StateNotifier<AppThemeState> {
         jsonEncode({
           'background': state.background.id,
           'accent': state.accent.id,
+          'backgroundIntensity': state.backgroundIntensity,
+          'accentIntensity': state.accentIntensity,
         }),
       ),
     );
