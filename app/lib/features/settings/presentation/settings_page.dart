@@ -591,11 +591,13 @@ class _AppearanceSection extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _ColorChoiceRow(
-            title: 'Background',
+            title: 'App',
             kind: 'background',
             selected: appearance.background,
             choices: ThemePalette.colors,
             intensity: appearance.backgroundIntensity,
+            maxIntensity: AppThemeState.maxBackgroundIntensity,
+            divisions: AppThemeState.backgroundIntensityDivisions,
             onSelected: (choice) =>
                 unawaited(controller.selectBackground(choice)),
             onIntensityChanged: (value) =>
@@ -608,6 +610,8 @@ class _AppearanceSection extends ConsumerWidget {
             selected: appearance.accent,
             choices: ThemePalette.colors,
             intensity: appearance.accentIntensity,
+            maxIntensity: AppThemeState.maxAccentIntensity,
+            divisions: AppThemeState.accentIntensityDivisions,
             onSelected: (choice) => unawaited(controller.selectAccent(choice)),
             onIntensityChanged: (value) =>
                 unawaited(controller.setAccentIntensity(value)),
@@ -648,6 +652,8 @@ class _ColorChoiceRow extends StatelessWidget {
     required this.selected,
     required this.choices,
     required this.intensity,
+    required this.maxIntensity,
+    required this.divisions,
     required this.onSelected,
     required this.onIntensityChanged,
   });
@@ -657,6 +663,8 @@ class _ColorChoiceRow extends StatelessWidget {
   final ThemeColorChoice selected;
   final List<ThemeColorChoice> choices;
   final double intensity;
+  final double maxIntensity;
+  final int divisions;
   final ValueChanged<ThemeColorChoice> onSelected;
   final ValueChanged<double> onIntensityChanged;
 
@@ -664,7 +672,10 @@ class _ColorChoiceRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final percent = (intensity.clamp(0.0, 1.0) * 100).round();
+    final clamped = intensity.clamp(0.0, maxIntensity);
+    final percent = maxIntensity == 0
+        ? 0
+        : (clamped / maxIntensity * 100).round();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -697,20 +708,12 @@ class _ColorChoiceRow extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 10),
-        Container(
-          height: 40,
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(11),
-            border: Border.all(
-              color: scheme.outlineVariant.withValues(alpha: 0.8),
-            ),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final choice in choices)
-                Expanded(
+        Row(
+          children: [
+            for (final choice in choices)
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
                   child: _ColorSegment(
                     key: ValueKey('$kind-${choice.id}'),
                     color: choice.seed,
@@ -719,8 +722,8 @@ class _ColorChoiceRow extends StatelessWidget {
                     onTap: () => onSelected(choice),
                   ),
                 ),
-            ],
-          ),
+              ),
+          ],
         ),
         const SizedBox(height: 8),
         Row(
@@ -733,7 +736,10 @@ class _ColorChoiceRow extends StatelessWidget {
             ),
             Expanded(
               child: Slider(
-                value: intensity.clamp(0.0, 1.0),
+                min: 0,
+                max: maxIntensity,
+                divisions: divisions,
+                value: clamped,
                 onChanged: onIntensityChanged,
                 label: '$percent%',
               ),
@@ -767,10 +773,11 @@ class _ColorSegment extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final foreground =
         ThemeData.estimateBrightnessForColor(color) == Brightness.dark
         ? Colors.white
-        : Colors.black;
+        : Colors.black87;
 
     return Tooltip(
       message: label,
@@ -781,35 +788,31 @@ class _ColorSegment extends StatelessWidget {
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
           child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
             onTap: onTap,
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 120),
+              height: 32,
               decoration: BoxDecoration(
                 color: color,
-                border: selected
-                    ? Border.all(
-                        color: foreground.withValues(alpha: 0.9),
-                        width: 2,
-                      )
+                borderRadius: BorderRadius.circular(9),
+                border: Border.all(
+                  color: selected
+                      ? scheme.onSurface
+                      : scheme.outlineVariant.withValues(alpha: 0.7),
+                  width: selected ? 2.5 : 1,
+                ),
+                boxShadow: selected
+                    ? [
+                        BoxShadow(
+                          color: scheme.onSurface.withValues(alpha: 0.14),
+                          blurRadius: 0,
+                          spreadRadius: 3,
+                        ),
+                      ]
                     : null,
               ),
               child: selected
-                  ? Center(
-                      child: Container(
-                        width: 20,
-                        height: 20,
-                        decoration: BoxDecoration(
-                          color: foreground.withValues(alpha: 0.16),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          Icons.check_rounded,
-                          size: 14,
-                          color: foreground,
-                        ),
-                      ),
-                    )
+                  ? Icon(Icons.check_rounded, size: 16, color: foreground)
                   : null,
             ),
           ),
@@ -951,11 +954,7 @@ class _TestBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final color = result.ok
-        ? (theme.brightness == Brightness.dark
-              ? Colors.green.shade300
-              : Colors.green.shade700)
-        : scheme.error;
+    final color = result.ok ? scheme.primary : scheme.error;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),

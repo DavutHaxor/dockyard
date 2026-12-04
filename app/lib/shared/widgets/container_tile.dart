@@ -196,9 +196,7 @@ class ContainerTile extends StatelessWidget {
   Color _stateColor(ThemeData theme, DockerContainer container) {
     final scheme = theme.colorScheme;
     if (container.isRunning) {
-      return theme.brightness == Brightness.dark
-          ? Colors.green.shade300
-          : Colors.green.shade700;
+      return scheme.primary;
     }
     if (container.isPaused) {
       return theme.brightness == Brightness.dark

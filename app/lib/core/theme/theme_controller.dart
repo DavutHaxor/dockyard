@@ -28,14 +28,14 @@ class ThemeController extends StateNotifier<AppThemeState> {
   }
 
   Future<void> setBackgroundIntensity(double value) async {
-    final next = value.clamp(0.0, 1.0);
+    final next = _quantize(value, AppThemeState.maxBackgroundIntensity, 20);
     if (next == state.backgroundIntensity) return;
     state = state.copyWith(backgroundIntensity: next);
     await _persist();
   }
 
   Future<void> setAccentIntensity(double value) async {
-    final next = value.clamp(0.0, 1.0);
+    final next = _quantize(value, AppThemeState.maxAccentIntensity, 2);
     if (next == state.accentIntensity) return;
     state = state.copyWith(accentIntensity: next);
     await _persist();
@@ -59,10 +59,14 @@ class ThemeController extends StateNotifier<AppThemeState> {
             backgroundIntensity: _intensity(
               backgroundIntensity,
               AppThemeState.defaultBackgroundIntensity,
+              AppThemeState.maxBackgroundIntensity,
+              20,
             ),
             accentIntensity: _intensity(
               accentIntensity,
               AppThemeState.defaultAccentIntensity,
+              AppThemeState.maxAccentIntensity,
+              2,
             ),
           );
         }
@@ -73,9 +77,23 @@ class ThemeController extends StateNotifier<AppThemeState> {
     return const AppThemeState();
   }
 
-  static double _intensity(Object? value, double fallback) {
-    if (value is num) return value.toDouble().clamp(0.0, 1.0).toDouble();
+  static double _intensity(
+    Object? value,
+    double fallback,
+    double max,
+    double stepsPerUnit,
+  ) {
+    if (value is num) {
+      return _quantize(value.toDouble(), max, stepsPerUnit);
+    }
     return fallback;
+  }
+
+  static double _quantize(double value, double max, double stepsPerUnit) {
+    final clamped = value.clamp(0.0, max);
+    return ((clamped * stepsPerUnit).round() / stepsPerUnit)
+        .clamp(0.0, max)
+        .toDouble();
   }
 
   Future<void> _persist() {

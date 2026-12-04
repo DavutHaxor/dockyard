@@ -25,10 +25,7 @@ class StatusPill extends StatelessWidget {
         theme.brightness == Brightness.dark
             ? Colors.orange.shade300
             : Colors.orange.shade800,
-      LiveStatus.live =>
-        theme.brightness == Brightness.dark
-            ? Colors.green.shade300
-            : Colors.green.shade700,
+      LiveStatus.live => scheme.primary,
       LiveStatus.error => scheme.error,
     };
   }

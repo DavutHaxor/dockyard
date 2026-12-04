@@ -22,42 +22,58 @@ abstract final class AppTheme {
     double backgroundIntensity = AppThemeState.defaultBackgroundIntensity,
     double accentIntensity = AppThemeState.defaultAccentIntensity,
   }) {
+    final accentIsNeutral = HSLColor.fromColor(accent).saturation < 0.08;
     final accentScheme = ColorScheme.fromSeed(
       seedColor: accent,
       brightness: brightness,
+      dynamicSchemeVariant: accentIsNeutral
+          ? DynamicSchemeVariant.monochrome
+          : DynamicSchemeVariant.tonalSpot,
     );
 
     // Material's default tonal palette mutes the seed considerably. Blend the
     // generated roles toward a vivid seed-derived color so choosing red really
     // produces red charts, buttons, and tabs instead of a dusty brown.
     final accentMix = accentIntensity.clamp(0.0, 1.0);
-    final primary = Color.lerp(
-      accentScheme.primary,
-      _vivid(accent, brightness),
-      accentMix,
-    )!;
-    final secondary = Color.lerp(
-      accentScheme.secondary,
-      _vivid(
-        accent,
-        brightness,
-        hueShift: 24,
-        toneShift: 0.05,
-        saturationShift: -0.1,
-      ),
-      accentMix,
-    )!;
-    final tertiary = Color.lerp(
-      accentScheme.tertiary,
-      _vivid(
-        accent,
-        brightness,
-        hueShift: -28,
-        toneShift: -0.05,
-        saturationShift: -0.16,
-      ),
-      accentMix,
-    )!;
+    final Color primary;
+    final Color secondary;
+    final Color tertiary;
+    if (accentIsNeutral) {
+      final vivid = brightness == Brightness.light
+          ? Colors.black
+          : Colors.white;
+      primary = Color.lerp(accentScheme.secondary, vivid, accentMix)!;
+      secondary = Color.lerp(accentScheme.tertiary, vivid, accentMix)!;
+      tertiary = Color.lerp(accentScheme.outline, vivid, accentMix)!;
+    } else {
+      primary = Color.lerp(
+        accentScheme.primary,
+        _vivid(accent, brightness),
+        accentMix,
+      )!;
+      secondary = Color.lerp(
+        accentScheme.secondary,
+        _vivid(
+          accent,
+          brightness,
+          hueShift: 24,
+          toneShift: 0.05,
+          saturationShift: -0.1,
+        ),
+        accentMix,
+      )!;
+      tertiary = Color.lerp(
+        accentScheme.tertiary,
+        _vivid(
+          accent,
+          brightness,
+          hueShift: -28,
+          toneShift: -0.05,
+          saturationShift: -0.16,
+        ),
+        accentMix,
+      )!;
+    }
 
     final surfaces = _BackgroundSurfaces.build(
       seed: background,
@@ -204,6 +220,8 @@ abstract final class AppTheme {
         inactiveTrackColor: scheme.primary.withValues(alpha: 0.18),
         overlayColor: scheme.primary.withValues(alpha: 0.12),
         trackHeight: 4,
+        thumbShape: const _LineSliderThumbShape(),
+        overlayShape: SliderComponentShape.noOverlay,
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
@@ -292,9 +310,13 @@ class _BackgroundSurfaces {
     required Brightness brightness,
     required double intensity,
   }) {
+    final neutral = HSLColor.fromColor(seed).saturation < 0.08;
     final scheme = ColorScheme.fromSeed(
       seedColor: seed,
       brightness: brightness,
+      dynamicSchemeVariant: neutral
+          ? DynamicSchemeVariant.monochrome
+          : DynamicSchemeVariant.tonalSpot,
     );
     final mix = intensity.clamp(0.0, 1.0);
     final surface = Color.lerp(scheme.surface, seed, mix)!;
@@ -352,6 +374,39 @@ class _BackgroundSurfaces {
       outlineVariant: outlineVariant,
       inverseSurface: inverseSurface,
       onInverseSurface: onInverseSurface,
+    );
+  }
+}
+
+/// A thin vertical line instead of the default filled circle for slider
+/// thumbs.
+class _LineSliderThumbShape extends SliderComponentShape {
+  const _LineSliderThumbShape();
+
+  @override
+  Size getPreferredSize(bool isEnabled, bool isDiscrete) => const Size(6, 24);
+
+  @override
+  void paint(
+    PaintingContext context,
+    Offset center, {
+    required Animation<double> activationAnimation,
+    required Animation<double> enableAnimation,
+    required bool isDiscrete,
+    required TextPainter labelPainter,
+    required RenderBox parentBox,
+    required SliderThemeData sliderTheme,
+    required TextDirection textDirection,
+    required double value,
+    required double textScaleFactor,
+    required Size sizeWithOverflow,
+  }) {
+    final color = sliderTheme.thumbColor ?? const Color(0xFF000000);
+    final height = 18 + 6 * activationAnimation.value;
+    final rect = Rect.fromCenter(center: center, width: 3.5, height: height);
+    context.canvas.drawRRect(
+      RRect.fromRectAndRadius(rect, const Radius.circular(2)),
+      Paint()..color = color,
     );
   }
 }

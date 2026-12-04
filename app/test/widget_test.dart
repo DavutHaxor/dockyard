@@ -142,7 +142,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Appearance'), findsOneWidget);
-    expect(find.text('Background'), findsOneWidget);
+    expect(find.text('App'), findsOneWidget);
     expect(find.text('Accent'), findsOneWidget);
     expect(find.byType(Slider), findsNWidgets(2));
     expect(find.byKey(const ValueKey('background-blue')), findsOneWidget);

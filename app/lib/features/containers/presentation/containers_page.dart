@@ -292,9 +292,7 @@ class _SummaryChips extends StatelessWidget {
     final running = containers.where((container) => container.isRunning).length;
     final paused = containers.where((container) => container.isPaused).length;
     final stopped = containers.where((container) => container.isStopped).length;
-    final runningColor = theme.brightness == Brightness.dark
-        ? Colors.green.shade300
-        : Colors.green.shade700;
+    final runningColor = scheme.primary;
     final pausedColor = theme.brightness == Brightness.dark
         ? Colors.orange.shade300
         : Colors.orange.shade800;

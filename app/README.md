@@ -63,8 +63,8 @@ The Linux window starts maximized. Press `F11` to toggle fullscreen, or
   retained until dismissed.
 - **Settings**: server URL and admin token form with validation, a live
   connection status card, test-connection action, token clearing, and an
-  appearance section with full-width background/accent color strips, black,
-  and per-row intensity sliders applied app-wide.
+  appearance section with full-width app/accent color boxes, black, and
+  per-row intensity sliders applied app-wide.
 - Data arrives over `GET /api/v1/ws`; REST is used for snapshots, container
   actions, and log streams.
 

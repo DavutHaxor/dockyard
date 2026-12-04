@@ -879,8 +879,8 @@ class _LogStatusChip extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final (label, color) = switch (status) {
-      LogsStatus.streaming when follow => ('Live', _green(theme)),
-      LogsStatus.streaming => ('Loaded', _green(theme)),
+      LogsStatus.streaming when follow => ('Live', _accent(theme)),
+      LogsStatus.streaming => ('Loaded', _accent(theme)),
       LogsStatus.connecting ||
       LogsStatus.reconnecting => ('Connecting', _orange(theme)),
       LogsStatus.error => ('Offline', scheme.error),
@@ -916,9 +916,7 @@ class _LogStatusChip extends StatelessWidget {
     );
   }
 
-  Color _green(ThemeData theme) => theme.brightness == Brightness.dark
-      ? Colors.green.shade300
-      : Colors.green.shade700;
+  Color _accent(ThemeData theme) => theme.colorScheme.primary;
 
   Color _orange(ThemeData theme) => theme.brightness == Brightness.dark
       ? Colors.orange.shade300

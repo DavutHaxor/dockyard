@@ -36,20 +36,33 @@ void main() {
     final accent = ThemePalette.colors[7];
     await controller.selectBackground(background);
     await controller.selectAccent(accent);
-    await controller.setBackgroundIntensity(0.6);
-    await controller.setAccentIntensity(0.4);
+    await controller.setBackgroundIntensity(0.15);
+    await controller.setAccentIntensity(0.5);
 
     expect(controller.state.background.id, background.id);
     expect(controller.state.accent.id, accent.id);
-    expect(controller.state.backgroundIntensity, 0.6);
-    expect(controller.state.accentIntensity, 0.4);
+    expect(controller.state.backgroundIntensity, 0.15);
+    expect(controller.state.accentIntensity, 0.5);
 
     final restored = ThemeController(preferences);
     addTearDown(restored.dispose);
     expect(restored.state.background.id, background.id);
     expect(restored.state.accent.id, accent.id);
-    expect(restored.state.backgroundIntensity, 0.6);
-    expect(restored.state.accentIntensity, 0.4);
+    expect(restored.state.backgroundIntensity, 0.15);
+    expect(restored.state.accentIntensity, 0.5);
+  });
+
+  test('quantizes intensities to the slider stops', () async {
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    final controller = ThemeController(preferences);
+    addTearDown(controller.dispose);
+
+    await controller.setBackgroundIntensity(0.13);
+    await controller.setAccentIntensity(0.4);
+
+    expect(controller.state.backgroundIntensity, 0.15);
+    expect(controller.state.accentIntensity, 0.5);
   });
 
   test('clamps intensities to the supported range', () async {

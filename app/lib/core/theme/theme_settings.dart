@@ -22,12 +22,18 @@ class AppThemeState {
     this.accentIntensity = defaultAccentIntensity,
   });
 
-  /// How strongly the background seed tints app surfaces.
-  static const defaultBackgroundIntensity = 0.22;
+  /// How strongly the background seed tints app surfaces. The slider exposes
+  /// six stops from `0` to `0.25`, while the UI still shows a 0–100% scale.
+  static const defaultBackgroundIntensity = 0.20;
+  static const maxBackgroundIntensity = 0.25;
+  static const backgroundIntensityDivisions = 5;
 
   /// How vivid the accent is. `0` keeps the current soft Material tone and
-  /// `1` uses the full seed color.
+  /// `1` uses the full seed color. The slider exposes three stops:
+  /// `0`, `0.5`, and `1`.
   static const defaultAccentIntensity = 1.0;
+  static const maxAccentIntensity = 1.0;
+  static const accentIntensityDivisions = 2;
 
   final ThemeColorChoice background;
   final ThemeColorChoice accent;

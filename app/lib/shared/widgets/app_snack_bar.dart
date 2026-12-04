@@ -68,10 +68,7 @@ abstract final class AppSnackBar {
   static Color colorFor(ThemeData theme, AppSnackKind kind) {
     final scheme = theme.colorScheme;
     return switch (kind) {
-      AppSnackKind.success =>
-        theme.brightness == Brightness.dark
-            ? Colors.green.shade300
-            : Colors.green.shade700,
+      AppSnackKind.success => scheme.primary,
       AppSnackKind.info => scheme.primary,
       AppSnackKind.error => scheme.error,
     };

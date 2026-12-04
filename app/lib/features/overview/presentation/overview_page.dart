@@ -185,9 +185,7 @@ class _HealthBanner extends StatelessWidget {
 
     final (color, icon, title) = switch (health.level) {
       HostHealth.healthy => (
-        theme.brightness == Brightness.dark
-            ? Colors.green.shade300
-            : Colors.green.shade700,
+        scheme.primary,
         Icons.check_circle_rounded,
         'All systems healthy',
       ),
@@ -318,7 +316,7 @@ class _MetricGrid extends StatelessWidget {
                   '${formatBytes(sample.memory.usedBytes)} of '
                   '${formatBytes(sample.memory.totalBytes)}',
               icon: Icons.developer_board_rounded,
-              color: scheme.tertiary,
+              color: scheme.primary,
               history: live.memoryHistory,
               progress: sample.memory.percent / 100,
             ),
@@ -329,7 +327,7 @@ class _MetricGrid extends StatelessWidget {
                   '${formatBytes(sample.disk.usedBytes)} of '
                   '${formatBytes(sample.disk.totalBytes)}',
               icon: Icons.storage_rounded,
-              color: scheme.secondary,
+              color: scheme.primary,
               history: live.diskHistory,
               progress: sample.disk.percent / 100,
             ),
@@ -588,9 +586,7 @@ class _PreviewRow extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final color = container.isRunning
-        ? (theme.brightness == Brightness.dark
-              ? Colors.green.shade300
-              : Colors.green.shade700)
+        ? scheme.primary
         : scheme.onSurfaceVariant;
 
     return Padding(

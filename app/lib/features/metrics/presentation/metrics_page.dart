@@ -284,7 +284,7 @@ class _ChartsGrid extends StatelessWidget {
             chart(
               title: 'Memory usage',
               icon: Icons.developer_board_rounded,
-              color: scheme.tertiary,
+              color: scheme.primary,
               value: sample.memory.percent,
               detail:
                   '${formatBytes(sample.memory.usedBytes)} used · '
@@ -295,7 +295,7 @@ class _ChartsGrid extends StatelessWidget {
             chart(
               title: 'Disk usage',
               icon: Icons.storage_rounded,
-              color: scheme.secondary,
+              color: scheme.primary,
               value: sample.disk.percent,
               detail:
                   '${formatBytes(sample.disk.usedBytes)} used on '
@@ -316,7 +316,7 @@ class _ChartsGrid extends StatelessWidget {
             chart(
               title: 'Network RX',
               icon: Icons.arrow_downward_rounded,
-              color: scheme.secondary,
+              color: scheme.primary,
               value: latestContainer?.networkRxBytesPerSecond ?? 0,
               detail: containerDetail,
               values: containerRx,
@@ -327,7 +327,7 @@ class _ChartsGrid extends StatelessWidget {
             chart(
               title: 'Network TX',
               icon: Icons.arrow_upward_rounded,
-              color: scheme.tertiary,
+              color: scheme.primary,
               value: latestContainer?.networkTxBytesPerSecond ?? 0,
               detail: containerDetail,
               values: containerTx,
