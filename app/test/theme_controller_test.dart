@@ -78,6 +78,54 @@ void main() {
     expect(controller.state.accentIntensity, 1.0);
   });
 
+  test('neutral app backgrounds can reach full black and white', () async {
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    final controller = ThemeController(preferences);
+    addTearDown(controller.dispose);
+
+    for (final background in [ThemePalette.black, ThemePalette.white]) {
+      await controller.selectBackground(background);
+      await controller.setBackgroundIntensity(1);
+      expect(controller.state.backgroundIntensity, 1.0);
+    }
+
+    final restored = ThemeController(preferences);
+    addTearDown(restored.dispose);
+    expect(restored.state.background.id, 'white');
+    expect(restored.state.backgroundIntensity, 1.0);
+
+    await controller.selectBackground(ThemePalette.blue);
+    await controller.setBackgroundIntensity(1);
+    expect(
+      controller.state.backgroundIntensity,
+      AppThemeState.maxBackgroundIntensity,
+    );
+  });
+
+  test('black on black and white on white selections are rejected', () async {
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    final controller = ThemeController(preferences);
+    addTearDown(controller.dispose);
+
+    await controller.selectBackground(ThemePalette.black);
+    await controller.selectAccent(ThemePalette.black);
+    expect(controller.state.background.id, 'black');
+    expect(controller.state.accent.id, 'blue');
+
+    await controller.selectAccent(ThemePalette.white);
+    await controller.selectBackground(ThemePalette.white);
+    expect(controller.state.background.id, 'black');
+    expect(controller.state.accent.id, 'white');
+
+    await controller.selectAccent(ThemePalette.blue);
+    await controller.selectBackground(ThemePalette.white);
+    await controller.selectAccent(ThemePalette.white);
+    expect(controller.state.background.id, 'white');
+    expect(controller.state.accent.id, 'blue');
+  });
+
   test('falls back to defaults when stored ids are unknown', () async {
     SharedPreferences.setMockInitialValues({
       'dockyard.theme.v1': '{"background":"missing","accent":"missing"}',
@@ -131,6 +179,77 @@ void main() {
     );
   });
 
+  test('red, rose, pink, and purple button text follows accent intensity', () {
+    for (final accent in [
+      ThemePalette.red.seed,
+      ThemePalette.rose.seed,
+      ThemePalette.pink.seed,
+      ThemePalette.purple.seed,
+    ]) {
+      final theme = AppTheme.build(
+        brightness: Brightness.dark,
+        background: ThemePalette.blue.seed,
+        accent: accent,
+        accentIntensity: 0,
+      );
+
+      expect(theme.colorScheme.onPrimary, Colors.black);
+
+      for (final intensity in [0.5, 1.0]) {
+        final vividTheme = AppTheme.build(
+          brightness: Brightness.dark,
+          background: ThemePalette.blue.seed,
+          accent: accent,
+          accentIntensity: intensity,
+        );
+        expect(vividTheme.colorScheme.onPrimary, Colors.white);
+      }
+    }
+  });
+
+  test('black and white accent colors stay true neutral accents', () {
+    for (final brightness in Brightness.values) {
+      for (final accent in [ThemePalette.black.seed, ThemePalette.white.seed]) {
+        final theme = AppTheme.build(
+          brightness: brightness,
+          background: ThemePalette.blue.seed,
+          accent: accent,
+        );
+
+        expect(theme.colorScheme.primary, accent);
+      }
+    }
+    expect(
+      ThemePalette.colors.map((choice) => choice.id),
+      isNot(contains('sky')),
+    );
+    expect(ThemePalette.colors.last, ThemePalette.white);
+  });
+
+  test(
+    'white accent buttons use black text and vivid black uses white text',
+    () {
+      for (final brightness in Brightness.values) {
+        final white = AppTheme.build(
+          brightness: brightness,
+          background: ThemePalette.blue.seed,
+          accent: ThemePalette.white.seed,
+        );
+        expect(white.colorScheme.onPrimary, Colors.black);
+
+        for (final intensity in [0.5, 1.0]) {
+          final black = AppTheme.build(
+            brightness: brightness,
+            background: ThemePalette.blue.seed,
+            accent: ThemePalette.black.seed,
+            accentIntensity: intensity,
+          );
+          expect(black.colorScheme.onPrimary, Colors.white);
+        }
+      }
+    },
+  );
+
   test('a black background keeps text readable', () {
     final theme = AppTheme.build(
       brightness: Brightness.light,
@@ -146,6 +265,33 @@ void main() {
     expect(
       ThemeData.estimateBrightnessForColor(theme.colorScheme.onSurface),
       Brightness.light,
+    );
+    expect(theme.colorScheme.surface, ThemePalette.black.seed);
+
+    final whiteTheme = AppTheme.build(
+      brightness: Brightness.light,
+      background: ThemePalette.white.seed,
+      accent: ThemePalette.blue.seed,
+      backgroundIntensity: 1,
+    );
+    expect(whiteTheme.colorScheme.surface, ThemePalette.white.seed);
+  });
+
+  test('surface variant text is bright while input hints stay muted', () {
+    final theme = AppTheme.build(
+      brightness: Brightness.dark,
+      background: ThemePalette.blue.seed,
+      accent: ThemePalette.blue.seed,
+    );
+
+    expect(theme.colorScheme.onSurfaceVariant, theme.colorScheme.onSurface);
+    expect(
+      theme.inputDecorationTheme.hintStyle!.color,
+      isNot(theme.colorScheme.onSurface),
+    );
+    expect(
+      theme.inputDecorationTheme.helperStyle!.color,
+      isNot(theme.colorScheme.onSurface),
     );
   });
 }

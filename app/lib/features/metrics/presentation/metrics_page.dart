@@ -492,15 +492,14 @@ class _ChartStat extends StatelessWidget {
       children: [
         Text(
           label,
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: scheme.onSurfaceVariant,
-          ),
+          style: theme.textTheme.labelSmall?.copyWith(color: scheme.primary),
         ),
         Text(
           value,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: theme.textTheme.bodyMedium?.copyWith(
+            color: scheme.primary,
             fontWeight: FontWeight.w600,
           ),
         ),

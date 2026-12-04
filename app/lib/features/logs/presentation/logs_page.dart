@@ -511,7 +511,7 @@ class _LogViewerState extends ConsumerState<_LogViewer> {
                   Positioned(
                     right: 16,
                     bottom: 16,
-                    child: FilledButton.tonalIcon(
+                    child: FilledButton.icon(
                       onPressed: _jumpToBottom,
                       icon: const Icon(Icons.arrow_downward_rounded, size: 18),
                       label: const Text('Scroll down'),

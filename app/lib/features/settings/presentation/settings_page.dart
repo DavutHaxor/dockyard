@@ -596,10 +596,23 @@ class _AppearanceSection extends ConsumerWidget {
             selected: appearance.background,
             choices: ThemePalette.colors,
             intensity: appearance.backgroundIntensity,
-            maxIntensity: AppThemeState.maxBackgroundIntensity,
-            divisions: AppThemeState.backgroundIntensityDivisions,
-            onSelected: (choice) =>
-                unawaited(controller.selectBackground(choice)),
+            maxIntensity: AppThemeState.maxBackgroundIntensityFor(
+              appearance.background,
+            ),
+            divisions: AppThemeState.backgroundIntensityDivisionsFor(
+              appearance.background,
+            ),
+            onSelected: (choice) {
+              if (choice.id == appearance.background.id) return;
+              if (AppThemeState.isDisallowedColorPair(
+                choice,
+                appearance.accent,
+              )) {
+                _showDisallowedColorPairAlert(context, choice);
+                return;
+              }
+              unawaited(controller.selectBackground(choice));
+            },
             onIntensityChanged: (value) =>
                 unawaited(controller.setBackgroundIntensity(value)),
           ),
@@ -612,7 +625,17 @@ class _AppearanceSection extends ConsumerWidget {
             intensity: appearance.accentIntensity,
             maxIntensity: AppThemeState.maxAccentIntensity,
             divisions: AppThemeState.accentIntensityDivisions,
-            onSelected: (choice) => unawaited(controller.selectAccent(choice)),
+            onSelected: (choice) {
+              if (choice.id == appearance.accent.id) return;
+              if (AppThemeState.isDisallowedColorPair(
+                appearance.background,
+                choice,
+              )) {
+                _showDisallowedColorPairAlert(context, choice);
+                return;
+              }
+              unawaited(controller.selectAccent(choice));
+            },
             onIntensityChanged: (value) =>
                 unawaited(controller.setAccentIntensity(value)),
           ),
@@ -643,6 +666,30 @@ class _AppearanceSection extends ConsumerWidget {
       ),
     );
   }
+}
+
+void _showDisallowedColorPairAlert(
+  BuildContext context,
+  ThemeColorChoice color,
+) {
+  unawaited(
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Color combination not allowed'),
+        content: Text(
+          '${color.label} cannot be used for both App and Accent colors. '
+          'Choose a different color for one of them.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _ColorChoiceRow extends StatelessWidget {

@@ -22,11 +22,31 @@ class AppThemeState {
     this.accentIntensity = defaultAccentIntensity,
   });
 
-  /// How strongly the background seed tints app surfaces. The slider exposes
-  /// six stops from `0` to `0.25`, while the UI still shows a 0–100% scale.
+  /// Chromatic backgrounds max out at `0.25`; neutral backgrounds can reach
+  /// their full black or white seed color.
   static const defaultBackgroundIntensity = 0.20;
   static const maxBackgroundIntensity = 0.25;
   static const backgroundIntensityDivisions = 5;
+  static const maxNeutralBackgroundIntensity = 1.0;
+  static const neutralBackgroundIntensityDivisions = 20;
+
+  static double maxBackgroundIntensityFor(ThemeColorChoice color) =>
+      color.id == ThemePalette.black.id || color.id == ThemePalette.white.id
+      ? maxNeutralBackgroundIntensity
+      : maxBackgroundIntensity;
+
+  static int backgroundIntensityDivisionsFor(ThemeColorChoice color) =>
+      color.id == ThemePalette.black.id || color.id == ThemePalette.white.id
+      ? neutralBackgroundIntensityDivisions
+      : backgroundIntensityDivisions;
+
+  static bool isDisallowedColorPair(
+    ThemeColorChoice background,
+    ThemeColorChoice accent,
+  ) =>
+      background.id == accent.id &&
+      (background.id == ThemePalette.black.id ||
+          background.id == ThemePalette.white.id);
 
   /// How vivid the accent is. `0` keeps the current soft Material tone and
   /// `1` uses the full seed color. The slider exposes three stops:
@@ -54,18 +74,12 @@ class AppThemeState {
 }
 
 /// Curated colors offered in Settings, ordered as a blue-to-purple gradient
-/// with a neutral black swatch at the end.
+/// followed by neutral black and white swatches.
 abstract final class ThemePalette {
   static const blue = ThemeColorChoice(
     id: 'blue',
     label: 'Blue',
     seed: Color(0xFF2563EB),
-  );
-
-  static const sky = ThemeColorChoice(
-    id: 'sky',
-    label: 'Sky',
-    seed: Color(0xFF0EA5E9),
   );
 
   static const cyan = ThemeColorChoice(
@@ -134,9 +148,14 @@ abstract final class ThemePalette {
     seed: Color(0xFF000000),
   );
 
+  static const white = ThemeColorChoice(
+    id: 'white',
+    label: 'White',
+    seed: Color(0xFFFFFFFF),
+  );
+
   static const colors = <ThemeColorChoice>[
     blue,
-    sky,
     cyan,
     teal,
     emerald,
@@ -148,6 +167,7 @@ abstract final class ThemePalette {
     pink,
     purple,
     black,
+    white,
   ];
 
   static const defaultBackground = blue;

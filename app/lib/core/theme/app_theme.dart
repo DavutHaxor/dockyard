@@ -39,9 +39,7 @@ abstract final class AppTheme {
     final Color secondary;
     final Color tertiary;
     if (accentIsNeutral) {
-      final vivid = brightness == Brightness.light
-          ? Colors.black
-          : Colors.white;
+      final vivid = accent;
       primary = Color.lerp(accentScheme.secondary, vivid, accentMix)!;
       secondary = Color.lerp(accentScheme.tertiary, vivid, accentMix)!;
       tertiary = Color.lerp(accentScheme.outline, vivid, accentMix)!;
@@ -81,16 +79,28 @@ abstract final class AppTheme {
       intensity: backgroundIntensity,
     );
 
+    final onPrimary = accentIsNeutral
+        ? accent == ThemePalette.white.seed
+              ? Colors.black
+              : accentMix >= 0.5
+              ? Colors.white
+              : _onColor(primary)
+        : _isRedPurple(accent)
+        ? accentMix == 0
+              ? Colors.black
+              : Colors.white
+        : _onColor(primary);
+
     final scheme = accentScheme.copyWith(
       primary: primary,
-      onPrimary: _onColor(primary),
+      onPrimary: onPrimary,
       secondary: secondary,
       onSecondary: _onColor(secondary),
       tertiary: tertiary,
       onTertiary: _onColor(tertiary),
       surface: surfaces.surface,
       onSurface: surfaces.onSurface,
-      onSurfaceVariant: surfaces.onSurfaceVariant,
+      onSurfaceVariant: surfaces.onSurface,
       surfaceDim: surfaces.surfaceDim,
       surfaceBright: surfaces.surfaceBright,
       surfaceContainerLowest: surfaces.containerLowest,
@@ -109,7 +119,6 @@ abstract final class AppTheme {
       borderRadius: BorderRadius.circular(12),
       borderSide: BorderSide(color: scheme.outlineVariant),
     );
-
     return ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
@@ -127,6 +136,8 @@ abstract final class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: scheme.surfaceContainerHighest.withValues(alpha: 0.35),
+        hintStyle: TextStyle(color: surfaces.onSurfaceVariant),
+        helperStyle: TextStyle(color: surfaces.onSurfaceVariant),
         border: inputBorder,
         enabledBorder: inputBorder,
         focusedBorder: OutlineInputBorder(
@@ -266,6 +277,11 @@ abstract final class AppTheme {
       ThemeData.estimateBrightnessForColor(color) == Brightness.dark
       ? Colors.white
       : Colors.black;
+
+  static bool _isRedPurple(Color color) {
+    final hue = HSLColor.fromColor(color).hue;
+    return hue >= 270 || hue <= 10;
+  }
 }
 
 /// Surfaces derived from the chosen background seed. At intensity `0` the

@@ -172,6 +172,45 @@ void main() {
     expect(after, isNot(before));
   });
 
+  testWidgets('alerts when matching black or white app and accent colors', (
+    tester,
+  ) async {
+    await _pumpApp(tester);
+    await tester.tap(_railLabel('Settings'));
+    await tester.pumpAndSettle();
+
+    final backgroundBlack = find.byKey(const ValueKey('background-black'));
+    await tester.ensureVisible(backgroundBlack);
+    await tester.tap(backgroundBlack);
+    await tester.pumpAndSettle();
+
+    final accentBlack = find.byKey(const ValueKey('accent-black'));
+    await tester.ensureVisible(accentBlack);
+    await tester.tap(accentBlack);
+    await tester.pumpAndSettle();
+    expect(find.text('Color combination not allowed'), findsOneWidget);
+    expect(
+      find.text(
+        'Black cannot be used for both App and Accent colors. '
+        'Choose a different color for one of them.',
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+
+    final backgroundWhite = find.byKey(const ValueKey('background-white'));
+    await tester.ensureVisible(backgroundWhite);
+    await tester.tap(backgroundWhite);
+    await tester.pumpAndSettle();
+
+    final accentWhite = find.byKey(const ValueKey('accent-white'));
+    await tester.ensureVisible(accentWhite);
+    await tester.tap(accentWhite);
+    await tester.pumpAndSettle();
+    expect(find.text('Color combination not allowed'), findsOneWidget);
+  });
+
   testWidgets('validates the settings form before saving', (tester) async {
     await _pumpApp(tester);
     await tester.tap(_railLabel('Settings'));
