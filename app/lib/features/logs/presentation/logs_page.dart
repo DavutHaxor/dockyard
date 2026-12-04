@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -9,9 +10,14 @@ import '../../../core/state/live_state.dart';
 import '../../../core/state/logs_controller.dart';
 import '../../../core/state/navigation.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../core/utils/log_exporter.dart';
 import '../../../shared/widgets/app_snack_bar.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../../shared/widgets/page_scaffold.dart';
+
+enum _LogExportAction { text, json, clipboard }
+
+const _exportSnackDuration = Duration(seconds: 2);
 
 class LogsPage extends ConsumerStatefulWidget {
   const LogsPage({super.key});
@@ -445,6 +451,27 @@ class _LogViewerState extends ConsumerState<_LogViewer> {
                 const SizedBox(width: 10),
                 _LogStatusChip(status: logs.status, follow: logs.follow),
                 const SizedBox(width: 4),
+                PopupMenuButton<_LogExportAction>(
+                  tooltip: 'Export logs',
+                  enabled: logs.lines.isNotEmpty,
+                  icon: const Icon(Icons.save_alt_rounded, size: 19),
+                  onSelected: (action) => _handleExport(action, logs.lines),
+                  itemBuilder: (context) => const [
+                    PopupMenuItem(
+                      value: _LogExportAction.text,
+                      child: Text('Export as .log'),
+                    ),
+                    PopupMenuItem(
+                      value: _LogExportAction.json,
+                      child: Text('Export as .json'),
+                    ),
+                    PopupMenuDivider(),
+                    PopupMenuItem(
+                      value: _LogExportAction.clipboard,
+                      child: Text('Copy to clipboard'),
+                    ),
+                  ],
+                ),
                 IconButton(
                   tooltip: 'Reload logs',
                   visualDensity: VisualDensity.compact,
@@ -496,6 +523,75 @@ class _LogViewerState extends ConsumerState<_LogViewer> {
         ],
       ),
     );
+  }
+
+  Future<void> _handleExport(
+    _LogExportAction action,
+    List<ContainerLogLine> lines,
+  ) async {
+    if (lines.isEmpty) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    final theme = Theme.of(context);
+    final containerName = widget.container.name;
+    final count =
+        '${lines.length} '
+        '${lines.length == 1 ? 'line' : 'lines'}';
+
+    try {
+      if (action == _LogExportAction.clipboard) {
+        final text = LogExporter.encode(
+          lines,
+          LogExportFormat.text,
+          containerName: containerName,
+          includeHeader: false,
+        );
+        await Clipboard.setData(ClipboardData(text: text));
+        if (!mounted) return;
+        AppSnackBar.show(
+          messenger,
+          theme,
+          kind: AppSnackKind.success,
+          message: 'Copied $count to the clipboard',
+          duration: _exportSnackDuration,
+        );
+        return;
+      }
+
+      final format = action == _LogExportAction.json
+          ? LogExportFormat.json
+          : LogExportFormat.text;
+      final exportedAt = DateTime.now();
+      final content = LogExporter.encode(
+        lines,
+        format,
+        containerName: containerName,
+        exportedAt: exportedAt,
+      );
+      final file = await LogExporter.save(
+        content: content,
+        containerName: containerName,
+        format: format,
+        exportedAt: exportedAt,
+      );
+      if (!mounted) return;
+      AppSnackBar.show(
+        messenger,
+        theme,
+        kind: AppSnackKind.success,
+        message: 'Exported $count to ${file.path}',
+        duration: _exportSnackDuration,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      AppSnackBar.show(
+        messenger,
+        theme,
+        kind: AppSnackKind.error,
+        message: 'Couldn’t export logs: $error',
+        duration: _exportSnackDuration,
+      );
+    }
   }
 
   void _handleScroll() {

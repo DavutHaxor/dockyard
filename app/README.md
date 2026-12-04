@@ -52,7 +52,8 @@ The Linux window starts maximized. Press `F11` to toggle fullscreen, or
   and restart containers with inline progress and error feedback.
 - **Logs**: pick a container, read recent stdout/stderr, and follow live output
   for running containers. The terminal-style viewer auto-scrolls and can be
-  cleared or reloaded.
+  cleared, reloaded, or exported as a text/JSON file (or copied to the
+  clipboard).
 - **Metrics**: 60+ sample CPU, memory, and disk trend charts plus system details
   such as load average, uptime, and filesystem usage. Hover a trend graph to
   inspect a sample's timestamp and value.

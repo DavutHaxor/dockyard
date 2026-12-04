@@ -53,4 +53,15 @@ void main() {
       theme.colorScheme.error,
     );
   });
+
+  test('a custom duration overrides the default', () {
+    final snackBar = AppSnackBar.build(
+      AppTheme.light,
+      kind: AppSnackKind.success,
+      message: 'Exported logs',
+      duration: const Duration(seconds: 6),
+    );
+
+    expect(snackBar.duration, const Duration(seconds: 6));
+  });
 }

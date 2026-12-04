@@ -13,6 +13,7 @@ abstract final class AppSnackBar {
     ThemeData theme, {
     required String message,
     AppSnackKind kind = AppSnackKind.info,
+    Duration? duration,
   }) {
     final scheme = theme.colorScheme;
     final accent = colorFor(theme, kind);
@@ -42,9 +43,11 @@ abstract final class AppSnackBar {
         borderRadius: BorderRadius.circular(12),
         side: BorderSide(color: accent.withValues(alpha: 0.35)),
       ),
-      duration: kind == AppSnackKind.error
-          ? const Duration(seconds: 4)
-          : const Duration(seconds: 2),
+      duration:
+          duration ??
+          (kind == AppSnackKind.error
+              ? const Duration(seconds: 4)
+              : const Duration(seconds: 2)),
     );
   }
 
@@ -53,10 +56,13 @@ abstract final class AppSnackBar {
     ThemeData theme, {
     required String message,
     AppSnackKind kind = AppSnackKind.info,
+    Duration? duration,
   }) {
     messenger
       ..hideCurrentSnackBar()
-      ..showSnackBar(build(theme, message: message, kind: kind));
+      ..showSnackBar(
+        build(theme, message: message, kind: kind, duration: duration),
+      );
   }
 
   static Color colorFor(ThemeData theme, AppSnackKind kind) {
