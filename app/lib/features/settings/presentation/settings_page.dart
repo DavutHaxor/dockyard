@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -6,6 +8,8 @@ import '../../../core/config/settings.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/state/live_controller.dart';
 import '../../../core/state/live_state.dart';
+import '../../../core/theme/theme_controller.dart';
+import '../../../core/theme/theme_settings.dart';
 import '../../../shared/widgets/app_snack_bar.dart';
 import '../../../shared/widgets/page_scaffold.dart';
 import '../../../shared/widgets/status_pill.dart';
@@ -291,6 +295,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               ),
             ),
             const SizedBox(height: 16),
+            const _AppearanceSection(),
+            const SizedBox(height: 16),
             const _LiveStatusSection(),
             const SizedBox(height: 16),
             const _AboutSection(),
@@ -530,10 +536,10 @@ class _SettingsSection extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(9),
                   decoration: BoxDecoration(
-                    color: scheme.primaryContainer,
+                    color: scheme.primary.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(11),
                   ),
-                  child: Icon(icon, size: 19, color: scheme.onPrimaryContainer),
+                  child: Icon(icon, size: 19, color: scheme.primary),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -559,6 +565,192 @@ class _SettingsSection extends StatelessWidget {
             const SizedBox(height: 20),
             child,
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AppearanceSection extends ConsumerWidget {
+  const _AppearanceSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final appearance = ref.watch(themeControllerProvider);
+    final controller = ref.read(themeControllerProvider.notifier);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    return _SettingsSection(
+      icon: Icons.palette_outlined,
+      title: 'Appearance',
+      subtitle:
+          'Pick the background and accent used across every session. '
+          'Changes apply immediately.',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _ColorChoiceRow(
+            title: 'Background',
+            selected: appearance.background,
+            choices: ThemePalette.backgrounds,
+            onSelected: (choice) =>
+                unawaited(controller.selectBackground(choice)),
+          ),
+          const SizedBox(height: 20),
+          _ColorChoiceRow(
+            title: 'Accent',
+            selected: appearance.accent,
+            choices: ThemePalette.accents,
+            onSelected: (choice) => unawaited(controller.selectAccent(choice)),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Icon(
+                Icons.tips_and_updates_outlined,
+                size: 16,
+                color: scheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Accent colors drive buttons, charts, active tabs, and '
+                  'focus rings.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    height: 1.4,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ColorChoiceRow extends StatelessWidget {
+  const _ColorChoiceRow({
+    required this.title,
+    required this.selected,
+    required this.choices,
+    required this.onSelected,
+  });
+
+  final String title;
+  final ThemeColorChoice selected;
+  final List<ThemeColorChoice> choices;
+  final ValueChanged<ThemeColorChoice> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text(
+              title,
+              style: theme.textTheme.labelLarge?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                selected.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final choice in choices)
+              _ColorSwatch(
+                color: choice.seed,
+                label: choice.label,
+                selected: choice.id == selected.id,
+                onTap: () => onSelected(choice),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _ColorSwatch extends StatelessWidget {
+  const _ColorSwatch({
+    required this.color,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final Color color;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final foreground =
+        ThemeData.estimateBrightnessForColor(color) == Brightness.dark
+        ? Colors.white
+        : Colors.black87;
+
+    return Tooltip(
+      message: label,
+      child: Semantics(
+        button: true,
+        selected: selected,
+        label: label,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            onTap: onTap,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 120),
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: BorderRadius.circular(9),
+                border: Border.all(
+                  color: selected
+                      ? scheme.onSurface
+                      : scheme.outlineVariant.withValues(alpha: 0.7),
+                  width: selected ? 2.5 : 1,
+                ),
+                boxShadow: selected
+                    ? [
+                        BoxShadow(
+                          color: scheme.onSurface.withValues(alpha: 0.14),
+                          blurRadius: 0,
+                          spreadRadius: 3,
+                        ),
+                      ]
+                    : null,
+              ),
+              child: selected
+                  ? Icon(Icons.check_rounded, size: 16, color: foreground)
+                  : null,
+            ),
+          ),
         ),
       ),
     );

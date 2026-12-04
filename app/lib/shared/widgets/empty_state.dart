@@ -31,10 +31,10 @@ class EmptyState extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
-                    color: scheme.primaryContainer,
+                    color: scheme.primary.withValues(alpha: 0.12),
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(icon, size: 36, color: scheme.onPrimaryContainer),
+                  child: Icon(icon, size: 36, color: scheme.primary),
                 ),
                 const SizedBox(height: 20),
                 Text(

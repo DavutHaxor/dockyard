@@ -62,7 +62,8 @@ The Linux window starts maximized. Press `F11` to toggle fullscreen, or
 - **Alerts**: currently stopped containers plus threshold-crossing history,
   retained until dismissed.
 - **Settings**: server URL and admin token form with validation, a live
-  connection status card, test-connection action, and token clearing.
+  connection status card, test-connection action, token clearing, and an
+  appearance section with background/accent color swatches applied app-wide.
 - Data arrives over `GET /api/v1/ws`; REST is used for snapshots, container
   actions, and log streams.
 
@@ -82,7 +83,7 @@ lib/
 │   ├── models/                  container and metric DTOs
 │   ├── network/                 REST client, session exchange, WS URI
 │   ├── state/                   live WebSocket state, navigation providers
-│   ├── theme/                   light and dark Material 3 themes
+│   ├── theme/                   appearance settings and generated Material 3 themes
 │   └── utils/                   byte/percent/time formatters
 ├── features/
 │   ├── shell/presentation/      session tabs, left NavigationRail, page host

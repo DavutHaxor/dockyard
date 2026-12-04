@@ -202,7 +202,7 @@ class _SessionTab extends ConsumerWidget {
     final status = ref.watch(
       liveControllerProvider(session.id).select((state) => state.status),
     );
-    final color = active ? scheme.onSurface : scheme.onSurfaceVariant;
+    final color = active ? scheme.primary : scheme.onSurfaceVariant;
 
     final tooltip = session.settings.showServerUrl
         ? '${session.displayName}\n${session.settings.normalizedServerUrl}'
@@ -227,12 +227,15 @@ class _SessionTab extends ConsumerWidget {
               padding: const EdgeInsets.fromLTRB(12, 0, 6, 0),
               decoration: BoxDecoration(
                 color: active
-                    ? scheme.surface
+                    ? Color.alphaBlend(
+                        scheme.primary.withValues(alpha: 0.10),
+                        scheme.surface,
+                      )
                     : scheme.surfaceContainerLow.withValues(alpha: 0.3),
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(
                   color: active
-                      ? scheme.outlineVariant.withValues(alpha: 0.75)
+                      ? scheme.primary.withValues(alpha: 0.45)
                       : Colors.transparent,
                 ),
               ),

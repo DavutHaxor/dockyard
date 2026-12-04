@@ -131,6 +131,45 @@ void main() {
     expect(find.text('No daemon configured'), findsOneWidget);
   });
 
+  testWidgets('shows background and accent swatches in settings', (
+    tester,
+  ) async {
+    await _pumpApp(tester);
+    await tester.tap(_railLabel('Settings'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Appearance'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Appearance'), findsOneWidget);
+    expect(find.text('Background'), findsOneWidget);
+    expect(find.text('Accent'), findsOneWidget);
+    expect(find.byTooltip('Ocean blue'), findsOneWidget);
+    expect(find.byTooltip('Blue'), findsOneWidget);
+    expect(find.byTooltip('Rose'), findsOneWidget);
+    expect(find.byTooltip('Cyan'), findsOneWidget);
+  });
+
+  testWidgets('changing a swatch updates the app theme', (tester) async {
+    await _pumpApp(tester);
+    await tester.tap(_railLabel('Settings'));
+    await tester.pumpAndSettle();
+
+    final appearance = find.text('Appearance');
+    final red = find.byTooltip('Red');
+    await tester.ensureVisible(appearance);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(red);
+    await tester.pumpAndSettle();
+    final before = Theme.of(tester.element(appearance)).colorScheme.primary;
+
+    await tester.tap(red);
+    await tester.pumpAndSettle();
+
+    final after = Theme.of(tester.element(appearance)).colorScheme.primary;
+    expect(after, isNot(before));
+  });
+
   testWidgets('validates the settings form before saving', (tester) async {
     await _pumpApp(tester);
     await tester.tap(_railLabel('Settings'));

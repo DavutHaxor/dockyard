@@ -1,15 +1,55 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'theme_settings.dart';
+
 abstract final class AppTheme {
-  static const _seed = Color(0xFF0F766E);
+  static ThemeData get light => build(
+    brightness: Brightness.light,
+    background: ThemePalette.defaultBackground.seed,
+    accent: ThemePalette.defaultAccent.seed,
+  );
 
-  static ThemeData get light => _build(Brightness.light);
-  static ThemeData get dark => _build(Brightness.dark);
+  static ThemeData get dark => build(
+    brightness: Brightness.dark,
+    background: ThemePalette.defaultBackground.seed,
+    accent: ThemePalette.defaultAccent.seed,
+  );
 
-  static ThemeData _build(Brightness brightness) {
-    final scheme = ColorScheme.fromSeed(
-      seedColor: _seed,
+  static ThemeData build({
+    required Brightness brightness,
+    required Color background,
+    required Color accent,
+  }) {
+    final accentScheme = ColorScheme.fromSeed(
+      seedColor: accent,
       brightness: brightness,
+    );
+    final backgroundScheme = ColorScheme.fromSeed(
+      seedColor: background,
+      brightness: brightness,
+    );
+
+    // Accent colors own interactive elements and charts; the background choice
+    // owns neutral surfaces, outlines, and text. Mixing the two keeps the
+    // accent vivid while letting the whole shell take on the chosen tint.
+    final scheme = accentScheme.copyWith(
+      surface: backgroundScheme.surface,
+      onSurface: backgroundScheme.onSurface,
+      onSurfaceVariant: backgroundScheme.onSurfaceVariant,
+      surfaceDim: backgroundScheme.surfaceDim,
+      surfaceBright: backgroundScheme.surfaceBright,
+      surfaceContainerLowest: backgroundScheme.surfaceContainerLowest,
+      surfaceContainerLow: backgroundScheme.surfaceContainerLow,
+      surfaceContainer: backgroundScheme.surfaceContainer,
+      surfaceContainerHigh: backgroundScheme.surfaceContainerHigh,
+      surfaceContainerHighest: backgroundScheme.surfaceContainerHighest,
+      outline: backgroundScheme.outline,
+      outlineVariant: backgroundScheme.outlineVariant,
+      inverseSurface: backgroundScheme.inverseSurface,
+      onInverseSurface: backgroundScheme.onInverseSurface,
+      surfaceTint: backgroundScheme.surfaceTint,
+      shadow: backgroundScheme.shadow,
+      scrim: backgroundScheme.scrim,
     );
 
     final inputBorder = OutlineInputBorder(
@@ -92,13 +132,30 @@ abstract final class AppTheme {
               overlayColor: const WidgetStatePropertyAll(Colors.transparent),
             ),
       ),
+      chipTheme: ChipThemeData(
+        backgroundColor: scheme.surfaceContainerHighest.withValues(alpha: 0.4),
+        selectedColor: scheme.primary.withValues(alpha: 0.16),
+        secondarySelectedColor: scheme.primary.withValues(alpha: 0.16),
+        side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.65)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+        labelStyle: TextStyle(
+          color: scheme.onSurfaceVariant,
+          fontWeight: FontWeight.w500,
+        ),
+        secondaryLabelStyle: TextStyle(
+          color: scheme.primary,
+          fontWeight: FontWeight.w600,
+        ),
+        showCheckmark: false,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      ),
       navigationRailTheme: NavigationRailThemeData(
         backgroundColor: scheme.surfaceContainerLow,
-        indicatorColor: scheme.secondaryContainer,
-        selectedIconTheme: IconThemeData(color: scheme.onSecondaryContainer),
+        indicatorColor: scheme.primary.withValues(alpha: 0.20),
+        selectedIconTheme: IconThemeData(color: scheme.primary),
         unselectedIconTheme: IconThemeData(color: scheme.onSurfaceVariant),
         selectedLabelTextStyle: TextStyle(
-          color: scheme.onSurface,
+          color: scheme.primary,
           fontWeight: FontWeight.w600,
         ),
         unselectedLabelTextStyle: TextStyle(color: scheme.onSurfaceVariant),

@@ -236,14 +236,10 @@ class _Brand extends StatelessWidget {
       width: 42,
       height: 42,
       decoration: BoxDecoration(
-        color: scheme.primaryContainer,
+        color: scheme.primary,
         borderRadius: BorderRadius.circular(13),
       ),
-      child: Icon(
-        Icons.sailing_rounded,
-        color: scheme.onPrimaryContainer,
-        size: 24,
-      ),
+      child: Icon(Icons.sailing_rounded, color: scheme.onPrimary, size: 24),
     );
 
     if (!extended) {
