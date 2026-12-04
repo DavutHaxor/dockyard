@@ -431,6 +431,9 @@ class _Filters extends StatelessWidget {
             selected: filter == option,
             onSelected: (_) => onFilterChanged(option),
             showCheckmark: false,
+            chipAnimationStyle: ChipAnimationStyle(
+              selectAnimation: AnimationStyle.noAnimation,
+            ),
             visualDensity: VisualDensity.compact,
           ),
         PopupMenuButton<_ContainerSort>(

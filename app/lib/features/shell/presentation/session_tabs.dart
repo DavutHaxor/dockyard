@@ -219,6 +219,7 @@ class _SessionTab extends ConsumerWidget {
           type: MaterialType.transparency,
           child: InkWell(
             onTap: onSelect,
+            mouseCursor: SystemMouseCursors.click,
             borderRadius: BorderRadius.circular(10),
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 140),
@@ -259,6 +260,7 @@ class _SessionTab extends ConsumerWidget {
                       message: 'Close session',
                       child: InkResponse(
                         onTap: onClose,
+                        mouseCursor: SystemMouseCursors.click,
                         radius: 14,
                         child: Padding(
                           padding: const EdgeInsets.all(4),
@@ -299,6 +301,7 @@ class _AddSessionButton extends StatelessWidget {
           type: MaterialType.transparency,
           child: InkWell(
             onTap: onPressed,
+            mouseCursor: SystemMouseCursors.click,
             borderRadius: BorderRadius.circular(10),
             child: Container(
               width: 40,

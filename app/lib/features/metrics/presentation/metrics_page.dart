@@ -184,6 +184,9 @@ class _TimeRangeSelector extends StatelessWidget {
             selected: selected == range,
             onSelected: (_) => onChanged(range),
             showCheckmark: false,
+            chipAnimationStyle: ChipAnimationStyle(
+              selectAnimation: AnimationStyle.noAnimation,
+            ),
             visualDensity: VisualDensity.compact,
           ),
       ],

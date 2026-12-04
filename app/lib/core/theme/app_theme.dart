@@ -119,6 +119,16 @@ abstract final class AppTheme {
       borderRadius: BorderRadius.circular(12),
       borderSide: BorderSide(color: scheme.outlineVariant),
     );
+    final tooltipBackground = Color.alphaBlend(
+      scheme.primary.withValues(alpha: 0.82),
+      scheme.surfaceContainerHigh,
+    );
+    final buttonMouseCursor = WidgetStateProperty.resolveWith<MouseCursor?>(
+      (states) => states.contains(WidgetState.disabled)
+          ? SystemMouseCursors.basic
+          : SystemMouseCursors.click,
+    );
+
     return ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
@@ -133,6 +143,20 @@ abstract final class AppTheme {
         space: 1,
       ),
       iconTheme: IconThemeData(color: scheme.onSurface),
+      tooltipTheme: TooltipThemeData(
+        decoration: BoxDecoration(
+          color: tooltipBackground,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: scheme.outlineVariant.withValues(alpha: 0.8),
+          ),
+        ),
+        textStyle: TextStyle(
+          color: _onColor(tooltipBackground),
+          fontSize: 12,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: scheme.surfaceContainerHighest.withValues(alpha: 0.35),
@@ -167,6 +191,7 @@ abstract final class AppTheme {
               ),
             ).copyWith(
               overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+              mouseCursor: buttonMouseCursor,
             ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -179,6 +204,7 @@ abstract final class AppTheme {
               ),
             ).copyWith(
               overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+              mouseCursor: buttonMouseCursor,
             ),
       ),
       textButtonTheme: TextButtonThemeData(
@@ -189,12 +215,14 @@ abstract final class AppTheme {
               ),
             ).copyWith(
               overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+              mouseCursor: buttonMouseCursor,
             ),
       ),
       iconButtonTheme: IconButtonThemeData(
         style: IconButton.styleFrom(splashFactory: NoSplash.splashFactory)
             .copyWith(
               overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+              mouseCursor: buttonMouseCursor,
             ),
       ),
       chipTheme: ChipThemeData(

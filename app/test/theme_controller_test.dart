@@ -265,6 +265,36 @@ void main() {
     },
   );
 
+  test('tooltips use app and accent colors, and buttons use a hand cursor', () {
+    final theme = AppTheme.build(
+      brightness: Brightness.dark,
+      background: ThemePalette.black.seed,
+      backgroundIntensity: 1,
+      accent: ThemePalette.purple.seed,
+    );
+    final tooltipDecoration = theme.tooltipTheme.decoration! as BoxDecoration;
+    final expectedTooltipColor = Color.alphaBlend(
+      theme.colorScheme.primary.withValues(alpha: 0.82),
+      theme.colorScheme.surfaceContainerHigh,
+    );
+
+    expect(tooltipDecoration.color, expectedTooltipColor);
+    expect(theme.tooltipTheme.textStyle!.color, isNotNull);
+
+    for (final style in [
+      theme.filledButtonTheme.style,
+      theme.outlinedButtonTheme.style,
+      theme.textButtonTheme.style,
+      theme.iconButtonTheme.style,
+    ]) {
+      expect(style!.mouseCursor!.resolve({}), SystemMouseCursors.click);
+      expect(
+        style.mouseCursor!.resolve({WidgetState.disabled}),
+        SystemMouseCursors.basic,
+      );
+    }
+  });
+
   test('a black background keeps text readable', () {
     final theme = AppTheme.build(
       brightness: Brightness.light,
