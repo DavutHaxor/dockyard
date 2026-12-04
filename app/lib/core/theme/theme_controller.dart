@@ -18,8 +18,10 @@ class ThemeController extends StateNotifier<AppThemeState> {
   Future<void> selectBackground(ThemeColorChoice choice) async {
     if (choice.id == state.background.id) return;
     if (AppThemeState.isDisallowedColorPair(choice, state.accent)) return;
-    final max = AppThemeState.maxBackgroundIntensityFor(choice);
-    final intensity = state.backgroundIntensity.clamp(0.0, max).toDouble();
+    final intensity = _quantizeBackgroundIntensity(
+      state.backgroundIntensity,
+      choice,
+    );
     state = state.copyWith(background: choice, backgroundIntensity: intensity);
     await _persist();
   }
@@ -32,8 +34,7 @@ class ThemeController extends StateNotifier<AppThemeState> {
   }
 
   Future<void> setBackgroundIntensity(double value) async {
-    final max = AppThemeState.maxBackgroundIntensityFor(state.background);
-    final next = _quantize(value, max, 20);
+    final next = _quantizeBackgroundIntensity(value, state.background);
     if (next == state.backgroundIntensity) return;
     state = state.copyWith(backgroundIntensity: next);
     await _persist();
@@ -69,14 +70,20 @@ class ThemeController extends StateNotifier<AppThemeState> {
               )
               ? ThemePalette.defaultAccent
               : storedAccentChoice;
+          final defaultBackgroundIntensity = AppThemeState
+              .defaultBackgroundIntensity
+              .clamp(
+                AppThemeState.minBackgroundIntensityFor(backgroundChoice),
+                AppThemeState.maxBackgroundIntensityFor(backgroundChoice),
+              )
+              .toDouble();
           return AppThemeState(
             background: backgroundChoice,
             accent: accentChoice,
-            backgroundIntensity: _intensity(
+            backgroundIntensity: _backgroundIntensity(
               backgroundIntensity,
-              AppThemeState.defaultBackgroundIntensity,
-              AppThemeState.maxBackgroundIntensityFor(backgroundChoice),
-              20,
+              backgroundChoice,
+              defaultBackgroundIntensity,
             ),
             accentIntensity: _intensity(
               accentIntensity,
@@ -103,6 +110,28 @@ class ThemeController extends StateNotifier<AppThemeState> {
       return _quantize(value.toDouble(), max, stepsPerUnit);
     }
     return fallback;
+  }
+
+  static double _backgroundIntensity(
+    Object? value,
+    ThemeColorChoice background,
+    double fallback,
+  ) => _quantizeBackgroundIntensity(
+    value is num ? value.toDouble() : fallback,
+    background,
+  );
+
+  static double _quantizeBackgroundIntensity(
+    double value,
+    ThemeColorChoice background,
+  ) {
+    final min = AppThemeState.minBackgroundIntensityFor(background);
+    final max = AppThemeState.maxBackgroundIntensityFor(background);
+    final divisions = AppThemeState.backgroundIntensityDivisionsFor(background);
+    final clamped = value.clamp(min, max);
+    final fraction = (clamped - min) / (max - min);
+    final step = (fraction * divisions).round() / divisions;
+    return (min + (max - min) * step).clamp(min, max).toDouble();
   }
 
   static double _quantize(double value, double max, double stepsPerUnit) {

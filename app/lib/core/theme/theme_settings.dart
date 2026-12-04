@@ -22,13 +22,16 @@ class AppThemeState {
     this.accentIntensity = defaultAccentIntensity,
   });
 
-  /// Chromatic backgrounds max out at `0.25`; neutral backgrounds can reach
-  /// their full black or white seed color.
+  /// Chromatic backgrounds max out at `0.25`; black spans `0` to `1`, while
+  /// white spans `0.6` to `1`. Each range has six slider stops.
   static const defaultBackgroundIntensity = 0.20;
   static const maxBackgroundIntensity = 0.25;
   static const backgroundIntensityDivisions = 5;
   static const maxNeutralBackgroundIntensity = 1.0;
-  static const neutralBackgroundIntensityDivisions = 20;
+  static const minWhiteBackgroundIntensity = 0.60;
+
+  static double minBackgroundIntensityFor(ThemeColorChoice color) =>
+      color.id == ThemePalette.white.id ? minWhiteBackgroundIntensity : 0.0;
 
   static double maxBackgroundIntensityFor(ThemeColorChoice color) =>
       color.id == ThemePalette.black.id || color.id == ThemePalette.white.id
@@ -36,9 +39,7 @@ class AppThemeState {
       : maxBackgroundIntensity;
 
   static int backgroundIntensityDivisionsFor(ThemeColorChoice color) =>
-      color.id == ThemePalette.black.id || color.id == ThemePalette.white.id
-      ? neutralBackgroundIntensityDivisions
-      : backgroundIntensityDivisions;
+      backgroundIntensityDivisions;
 
   static bool isDisallowedColorPair(
     ThemeColorChoice background,

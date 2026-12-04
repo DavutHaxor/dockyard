@@ -211,6 +211,25 @@ void main() {
     expect(find.text('Color combination not allowed'), findsOneWidget);
   });
 
+  testWidgets('white app slider displays the remapped 0-to-100 range', (
+    tester,
+  ) async {
+    await _pumpApp(tester);
+    await tester.tap(_railLabel('Settings'));
+    await tester.pumpAndSettle();
+
+    final backgroundWhite = find.byKey(const ValueKey('background-white'));
+    await tester.ensureVisible(backgroundWhite);
+    await tester.tap(backgroundWhite);
+    await tester.pumpAndSettle();
+
+    final appSlider = tester.widget<Slider>(find.byType(Slider).first);
+    expect(appSlider.min, 0);
+    expect(appSlider.max, 1);
+    expect(appSlider.value, 0);
+    expect(appSlider.divisions, 5);
+  });
+
   testWidgets('validates the settings form before saving', (tester) async {
     await _pumpApp(tester);
     await tester.tap(_railLabel('Settings'));

@@ -103,6 +103,21 @@ void main() {
     );
   });
 
+  test('white app background uses a 60%-to-100% intensity range', () async {
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    final controller = ThemeController(preferences);
+    addTearDown(controller.dispose);
+
+    await controller.selectBackground(ThemePalette.white);
+    expect(controller.state.backgroundIntensity, 0.6);
+
+    await controller.setBackgroundIntensity(0.68);
+    expect(controller.state.backgroundIntensity, closeTo(0.68, 0.000001));
+    await controller.setBackgroundIntensity(0.92);
+    expect(controller.state.backgroundIntensity, closeTo(0.92, 0.000001));
+  });
+
   test('black on black and white on white selections are rejected', () async {
     SharedPreferences.setMockInitialValues({});
     final preferences = await SharedPreferences.getInstance();

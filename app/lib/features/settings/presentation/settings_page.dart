@@ -596,6 +596,9 @@ class _AppearanceSection extends ConsumerWidget {
             selected: appearance.background,
             choices: ThemePalette.colors,
             intensity: appearance.backgroundIntensity,
+            minIntensity: AppThemeState.minBackgroundIntensityFor(
+              appearance.background,
+            ),
             maxIntensity: AppThemeState.maxBackgroundIntensityFor(
               appearance.background,
             ),
@@ -623,6 +626,7 @@ class _AppearanceSection extends ConsumerWidget {
             selected: appearance.accent,
             choices: ThemePalette.colors,
             intensity: appearance.accentIntensity,
+            minIntensity: 0,
             maxIntensity: AppThemeState.maxAccentIntensity,
             divisions: AppThemeState.accentIntensityDivisions,
             onSelected: (choice) {
@@ -699,6 +703,7 @@ class _ColorChoiceRow extends StatelessWidget {
     required this.selected,
     required this.choices,
     required this.intensity,
+    required this.minIntensity,
     required this.maxIntensity,
     required this.divisions,
     required this.onSelected,
@@ -710,6 +715,7 @@ class _ColorChoiceRow extends StatelessWidget {
   final ThemeColorChoice selected;
   final List<ThemeColorChoice> choices;
   final double intensity;
+  final double minIntensity;
   final double maxIntensity;
   final int divisions;
   final ValueChanged<ThemeColorChoice> onSelected;
@@ -719,10 +725,10 @@ class _ColorChoiceRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final clamped = intensity.clamp(0.0, maxIntensity);
-    final percent = maxIntensity == 0
-        ? 0
-        : (clamped / maxIntensity * 100).round();
+    final range = maxIntensity - minIntensity;
+    final clamped = intensity.clamp(minIntensity, maxIntensity);
+    final sliderValue = (clamped - minIntensity) / range;
+    final percent = (sliderValue * 100).round();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -784,10 +790,11 @@ class _ColorChoiceRow extends StatelessWidget {
             Expanded(
               child: Slider(
                 min: 0,
-                max: maxIntensity,
+                max: 1,
                 divisions: divisions,
-                value: clamped,
-                onChanged: onIntensityChanged,
+                value: sliderValue,
+                onChanged: (value) =>
+                    onIntensityChanged(minIntensity + range * value),
                 label: '$percent%',
               ),
             ),
