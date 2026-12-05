@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -256,6 +257,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     value: _warningThreshold,
                     min: DockyardSettings.minThreshold,
                     max: DockyardSettings.maxThreshold,
+                    allowedMin: DockyardSettings.minThreshold,
+                    allowedMax:
+                        _criticalThreshold - DockyardSettings.thresholdGap,
                     color: theme.brightness == Brightness.dark
                         ? Colors.orange.shade300
                         : Colors.orange.shade800,
@@ -268,11 +272,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     value: _criticalThreshold,
                     min: DockyardSettings.minThreshold,
                     max: DockyardSettings.maxThreshold,
+                    allowedMin:
+                        _warningThreshold + DockyardSettings.thresholdGap,
+                    allowedMax: DockyardSettings.maxThreshold,
                     color: theme.colorScheme.error,
                     onChanged: _setCriticalThreshold,
                   );
 
-                  if (constraints.maxWidth < 520) {
+                  if (constraints.maxWidth < 760) {
                     return Column(
                       children: [warning, const SizedBox(height: 20), critical],
                     );
@@ -487,7 +494,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   }
 }
 
-class _ThresholdSlider extends StatelessWidget {
+class _ThresholdSlider extends StatefulWidget {
   const _ThresholdSlider({
     super.key,
     required this.icon,
@@ -495,6 +502,8 @@ class _ThresholdSlider extends StatelessWidget {
     required this.value,
     required this.min,
     required this.max,
+    required this.allowedMin,
+    required this.allowedMax,
     required this.color,
     required this.onChanged,
   });
@@ -504,70 +513,164 @@ class _ThresholdSlider extends StatelessWidget {
   final double value;
   final double min;
   final double max;
+  final double allowedMin;
+  final double allowedMax;
   final Color color;
   final ValueChanged<double> onChanged;
+
+  @override
+  State<_ThresholdSlider> createState() => _ThresholdSliderState();
+}
+
+class _ThresholdSliderState extends State<_ThresholdSlider> {
+  late final TextEditingController _valueController;
+  late final FocusNode _valueFocusNode;
+
+  @override
+  void initState() {
+    super.initState();
+    _valueController = TextEditingController(text: _format(widget.value));
+    _valueFocusNode = FocusNode()..addListener(_handleFocusChange);
+  }
+
+  @override
+  void didUpdateWidget(covariant _ThresholdSlider oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_valueFocusNode.hasFocus && oldWidget.value != widget.value) {
+      _setValueText(widget.value);
+    }
+  }
+
+  @override
+  void dispose() {
+    _valueFocusNode.removeListener(_handleFocusChange);
+    _valueFocusNode.dispose();
+    _valueController.dispose();
+    super.dispose();
+  }
+
+  void _handleFocusChange() {
+    if (mounted) setState(() {});
+    if (!_valueFocusNode.hasFocus) _commitValue();
+  }
+
+  void _commitValue() {
+    final parsed = double.tryParse(_valueController.text);
+    if (parsed == null) {
+      _setValueText(widget.value);
+      return;
+    }
+
+    final snapped =
+        (parsed / DockyardSettings.thresholdStep).round() *
+        DockyardSettings.thresholdStep;
+    final next = snapped.clamp(widget.allowedMin, widget.allowedMax);
+    _setValueText(next);
+    if (next != widget.value) widget.onChanged(next);
+  }
+
+  void _setValueText(double value) {
+    final text = _format(value);
+    if (_valueController.text == text) return;
+    _valueController.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+  }
+
+  static String _format(double value) => value.toStringAsFixed(0);
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final divisions = ((max - min) / DockyardSettings.thresholdStep)
-        .round()
-        .clamp(1, 20);
-    final clamped = value.clamp(min, max);
+    final divisions =
+        ((widget.max - widget.min) / DockyardSettings.thresholdStep)
+            .round()
+            .clamp(1, 20);
+    final clamped = widget.value.clamp(widget.min, widget.max);
     final percent = '${clamped.toStringAsFixed(0)}%';
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Icon(icon, size: 18, color: color),
-            const SizedBox(width: 8),
-            Text(
-              label,
-              style: theme.textTheme.labelLarge?.copyWith(
-                fontWeight: FontWeight.w600,
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Icon(widget.icon, size: 18, color: widget.color),
+                    const SizedBox(width: 8),
+                    Text(
+                      widget.label,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Text(
+                      '${widget.min.toStringAsFixed(0)}%',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    Expanded(
+                      child: Slider(
+                        min: widget.min,
+                        max: widget.max,
+                        divisions: divisions,
+                        value: clamped,
+                        label: percent,
+                        activeColor: widget.color,
+                        onChanged: widget.onChanged,
+                      ),
+                    ),
+                    Text(
+                      '${widget.max.toStringAsFixed(0)}%',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          SizedBox(
+            width: 76,
+            child: TextField(
+              key: ValueKey('${widget.label}-threshold-input'),
+              controller: _valueController,
+              focusNode: _valueFocusNode,
+              expands: true,
+              minLines: null,
+              maxLines: null,
+              keyboardType: TextInputType.number,
+              textInputAction: TextInputAction.done,
+              textAlign: TextAlign.center,
+              textAlignVertical: TextAlignVertical.center,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              onSubmitted: (_) => _commitValue(),
+              onTapOutside: (_) => _valueFocusNode.unfocus(),
+              decoration: InputDecoration(
+                isDense: true,
+                suffixText: '%',
+                contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
               ),
             ),
-            const Spacer(),
-            Text(
-              percent,
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        Row(
-          children: [
-            Text(
-              '${min.toStringAsFixed(0)}%',
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-            Expanded(
-              child: Slider(
-                min: min,
-                max: max,
-                divisions: divisions,
-                value: clamped,
-                label: percent,
-                activeColor: color,
-                onChanged: onChanged,
-              ),
-            ),
-            Text(
-              '${max.toStringAsFixed(0)}%',
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
-      ],
+          ),
+        ],
+      ),
     );
   }
 }

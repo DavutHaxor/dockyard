@@ -408,6 +408,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(settings().criticalThreshold, 100);
     expect(settings().warningThreshold, 85);
+
+    final warningInput = find.byKey(
+      const ValueKey('Warning at-threshold-input'),
+    );
+    await tester.enterText(warningInput, '99');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(settings().warningThreshold, 95);
+
+    final warningInputSize = tester.getSize(warningInput);
+    final warningLayoutSize = tester.getSize(
+      find.ancestor(of: warningInput, matching: find.byType(IntrinsicHeight)),
+    );
+    expect(warningInputSize.height, warningLayoutSize.height);
   });
 
   testWidgets('shows a setup prompt on metrics and containers too', (
