@@ -88,6 +88,8 @@ class OverviewPage extends ConsumerWidget {
     return PageScaffold(
       title: 'Overview',
       subtitle: settings.endpointLabel,
+      fillBodyWidth: false,
+      scrollBlankArea: false,
       child: SingleChildScrollView(
         physics: const NeverScrollableScrollPhysics(),
         padding: const EdgeInsets.only(bottom: 28),

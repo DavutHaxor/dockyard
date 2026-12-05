@@ -3,6 +3,8 @@ import 'package:dockyard/core/config/preferences.dart';
 import 'package:dockyard/core/config/session_controller.dart';
 import 'package:dockyard/core/config/settings.dart';
 import 'package:dockyard/features/shell/presentation/session_tabs.dart';
+import 'package:dockyard/shared/widgets/page_scaffold.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -119,6 +121,66 @@ void main() {
       1,
     );
     expect(find.text('No daemon configured'), findsOneWidget);
+  });
+
+  testWidgets('scrolls Settings over blank horizontal space', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1600, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await _pumpApp(tester);
+    await tester.tap(_railLabel('Settings'));
+    await tester.pumpAndSettle();
+
+    final scrollView = find
+        .descendant(
+          of: find.byType(PageScaffold).last,
+          matching: find.byType(SingleChildScrollView),
+        )
+        .first;
+    final rect = tester.getRect(scrollView);
+    final scrollableFinder = find
+        .descendant(of: scrollView, matching: find.byType(Scrollable))
+        .first;
+    final scrollable = tester.state<ScrollableState>(scrollableFinder);
+    final before = scrollable.position.pixels;
+    const blankSidePosition = Offset(1590, 450);
+    expect(rect.right, lessThan(blankSidePosition.dx));
+
+    await tester.sendEventToBinding(
+      PointerScrollEvent(
+        position: blankSidePosition,
+        scrollDelta: const Offset(0, 180),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(scrollable.position.pixels, greaterThan(before));
+
+    await tester.tap(_railLabel('Overview'));
+    await tester.pumpAndSettle();
+
+    final overviewScrollView = find
+        .descendant(
+          of: find.byType(PageScaffold).last,
+          matching: find.byType(SingleChildScrollView),
+        )
+        .first;
+    final overviewScrollableFinder = find
+        .descendant(of: overviewScrollView, matching: find.byType(Scrollable))
+        .first;
+    final overviewScrollable = tester.state<ScrollableState>(
+      overviewScrollableFinder,
+    );
+    final overviewBefore = overviewScrollable.position.pixels;
+
+    await tester.sendEventToBinding(
+      const PointerScrollEvent(
+        position: blankSidePosition,
+        scrollDelta: Offset(0, 180),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(overviewScrollable.position.pixels, overviewBefore);
   });
 
   testWidgets('persists server URL and token visibility', (tester) async {
