@@ -10,6 +10,7 @@ abstract final class ConfigKeys {
   static const sessions = 'sessions';
   static const activeSession = 'activeSession';
   static const theme = 'theme';
+  static const visibility = 'visibility';
 }
 
 /// Minimal document store for settings that must be available synchronously

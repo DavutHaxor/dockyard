@@ -12,6 +12,10 @@ class DockyardSettings {
   static const defaultWarningThreshold = 75.0;
   static const defaultCriticalThreshold = 90.0;
   static const defaultShowServerUrl = false;
+  static const minThreshold = 0.0;
+  static const maxThreshold = 100.0;
+  static const thresholdStep = 5.0;
+  static const thresholdGap = 5.0;
 
   final String serverUrl;
   final String adminToken;
@@ -66,7 +70,7 @@ class DockyardSettings {
   static double readThreshold(Object? raw, double fallback) {
     if (raw is num && raw.isFinite) {
       final value = raw.toDouble();
-      if (value > 0 && value <= 100) return value;
+      if (value >= minThreshold && value <= maxThreshold) return value;
     }
     return fallback;
   }
@@ -84,11 +88,15 @@ class DockyardSettings {
     double? criticalThreshold,
   }) {
     final threshold = parseThreshold(value);
-    if (threshold == null || threshold < 1 || threshold >= 100) {
-      return 'Enter a percentage between 1 and 99.';
+    if (threshold == null ||
+        threshold < minThreshold ||
+        threshold > maxThreshold) {
+      return 'Enter a percentage between 0 and 100.';
     }
-    if (criticalThreshold != null && threshold >= criticalThreshold) {
-      return 'Must be lower than the critical threshold.';
+    if (criticalThreshold != null &&
+        criticalThreshold - threshold < thresholdGap) {
+      return 'Must stay at least ${thresholdGap.toStringAsFixed(0)}% below '
+          'the critical threshold.';
     }
     return null;
   }
@@ -98,11 +106,15 @@ class DockyardSettings {
     double? warningThreshold,
   }) {
     final threshold = parseThreshold(value);
-    if (threshold == null || threshold <= 0 || threshold > 100) {
-      return 'Enter a percentage between 1 and 100.';
+    if (threshold == null ||
+        threshold < minThreshold ||
+        threshold > maxThreshold) {
+      return 'Enter a percentage between 0 and 100.';
     }
-    if (warningThreshold != null && threshold <= warningThreshold) {
-      return 'Must be higher than the warning threshold.';
+    if (warningThreshold != null &&
+        threshold - warningThreshold < thresholdGap) {
+      return 'Must stay at least ${thresholdGap.toStringAsFixed(0)}% above '
+          'the warning threshold.';
     }
     return null;
   }

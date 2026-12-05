@@ -1,6 +1,7 @@
 import 'package:dockyard/app.dart';
 import 'package:dockyard/core/config/preferences.dart';
 import 'package:dockyard/core/config/session_controller.dart';
+import 'package:dockyard/core/config/settings.dart';
 import 'package:dockyard/features/shell/presentation/session_tabs.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,7 +21,7 @@ Map<String, Object?> _sessionsConfig(List<String> names) => {
   ],
 };
 
-Future<void> _pumpApp(
+Future<MemoryPreferences> _pumpApp(
   WidgetTester tester, {
   Map<String, Object?> preferences = const {},
 }) async {
@@ -33,6 +34,7 @@ Future<void> _pumpApp(
     ),
   );
   await tester.pump();
+  return prefs;
 }
 
 Finder _railLabel(String label) => find.descendant(
@@ -108,15 +110,6 @@ void main() {
       ),
       findsNothing,
     );
-    final saveThresholdsAlignment = tester.widget<Align>(
-      find
-          .ancestor(
-            of: find.text('Save thresholds'),
-            matching: find.byType(Align),
-          )
-          .last,
-    );
-    expect(saveThresholdsAlignment.alignment, AlignmentDirectional.centerStart);
 
     await tester.tap(_railLabel('Containers'));
     await tester.pumpAndSettle();
@@ -126,6 +119,58 @@ void main() {
       1,
     );
     expect(find.text('No daemon configured'), findsOneWidget);
+  });
+
+  testWidgets('persists server URL and token visibility', (tester) async {
+    final preferences = await _pumpApp(tester);
+    await tester.tap(_railLabel('Settings'));
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('Hide server URL'), findsOneWidget);
+    expect(find.byTooltip('Show token'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Hide server URL'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Show token'));
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('Show server URL'), findsOneWidget);
+    expect(find.byTooltip('Hide token'), findsOneWidget);
+    expect(preferences.read(ConfigKeys.visibility), {
+      'serverUrl': false,
+      'adminToken': true,
+    });
+  });
+
+  testWidgets('restores persisted server URL and token visibility', (
+    tester,
+  ) async {
+    await _pumpApp(
+      tester,
+      preferences: {
+        ConfigKeys.visibility: {'serverUrl': false, 'adminToken': true},
+      },
+    );
+    await tester.tap(_railLabel('Settings'));
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('Show server URL'), findsOneWidget);
+    expect(find.byTooltip('Hide token'), findsOneWidget);
+  });
+
+  testWidgets('add session dialog uses persisted token visibility', (
+    tester,
+  ) async {
+    await _pumpApp(
+      tester,
+      preferences: {
+        ConfigKeys.visibility: {'adminToken': true},
+      },
+    );
+    await tester.tap(find.byTooltip('New session (daemon)'));
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('Hide token'), findsOneWidget);
   });
 
   testWidgets('shows background and accent swatches in settings', (
@@ -141,7 +186,15 @@ void main() {
     expect(find.text('Appearance'), findsOneWidget);
     expect(find.text('App'), findsOneWidget);
     expect(find.text('Accent'), findsOneWidget);
-    expect(find.byType(Slider), findsNWidgets(2));
+    expect(find.byType(Slider), findsNWidgets(4));
+    expect(
+      find.byKey(const ValueKey('background-intensity-slider')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('accent-intensity-slider')),
+      findsOneWidget,
+    );
     expect(find.byKey(const ValueKey('background-blue')), findsOneWidget);
     expect(find.byKey(const ValueKey('accent-blue')), findsOneWidget);
     expect(find.byKey(const ValueKey('accent-red')), findsOneWidget);
@@ -220,7 +273,9 @@ void main() {
     await tester.tap(backgroundWhite);
     await tester.pumpAndSettle();
 
-    final appSlider = tester.widget<Slider>(find.byType(Slider).first);
+    final appSlider = tester.widget<Slider>(
+      find.byKey(const ValueKey('background-intensity-slider')),
+    );
     expect(appSlider.min, 0);
     expect(appSlider.max, 1);
     expect(appSlider.value, 0);
@@ -306,35 +361,53 @@ void main() {
     );
   });
 
-  testWidgets('applies alert thresholds only after confirmation', (
+  testWidgets('auto-saves alert threshold sliders with a 5% gap', (
     tester,
   ) async {
     await _pumpApp(tester);
     await tester.tap(_railLabel('Settings'));
     await tester.pumpAndSettle();
 
-    final warningField = find.widgetWithText(TextFormField, 'Warning at');
-    await tester.enterText(warningField, '80');
+    final warningFinder = find.byKey(
+      const ValueKey('warning-threshold-slider'),
+    );
+    final criticalFinder = find.byKey(
+      const ValueKey('critical-threshold-slider'),
+    );
+    await tester.ensureVisible(warningFinder);
     await tester.pumpAndSettle();
 
-    expect(tester.widget<TextFormField>(warningField).controller?.text, '80');
     final container = ProviderScope.containerOf(
-      tester.element(warningField),
+      tester.element(warningFinder),
       listen: false,
     );
-    expect(
-      container.read(sessionSettingsProvider('default')).warningThreshold,
-      75,
+    DockyardSettings settings() =>
+        container.read(sessionSettingsProvider('default'));
+    expect(settings().warningThreshold, 75);
+    expect(settings().criticalThreshold, 90);
+
+    Slider sliderFor(Finder finder) => tester.widget<Slider>(
+      find.descendant(of: finder, matching: find.byType(Slider)),
     );
 
-    await tester.ensureVisible(find.text('Save thresholds'));
-    await tester.tap(find.text('Save thresholds'));
+    sliderFor(warningFinder).onChanged!(80);
     await tester.pumpAndSettle();
+    expect(settings().warningThreshold, 80);
 
-    expect(
-      container.read(sessionSettingsProvider('default')).warningThreshold,
-      80,
-    );
+    // Warning cannot get closer than 5% to critical.
+    sliderFor(warningFinder).onChanged!(90);
+    await tester.pumpAndSettle();
+    expect(settings().warningThreshold, 85);
+
+    // Critical cannot get closer than 5% to warning.
+    sliderFor(criticalFinder).onChanged!(85);
+    await tester.pumpAndSettle();
+    expect(settings().criticalThreshold, 90);
+
+    sliderFor(criticalFinder).onChanged!(100);
+    await tester.pumpAndSettle();
+    expect(settings().criticalThreshold, 100);
+    expect(settings().warningThreshold, 85);
   });
 
   testWidgets('shows a setup prompt on metrics and containers too', (

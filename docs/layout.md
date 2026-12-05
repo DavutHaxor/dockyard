@@ -120,6 +120,9 @@ features/*/presentation  ->  core/state  ->  core/network  ->  api/generated
   tabs does not disconnect the others.
 - Settings changes rebuild only that session's API client and live controller,
   so saving reconnects automatically without disturbing other tabs.
+- Field visibility (whether the server URL and admin token are revealed) is an
+  app-wide preference stored in the `visibility` section and shared by the
+  Settings form and the add-session dialog; toggling it never reconnects.
 - Pages read `LiveState` through Riverpod and issue actions through the same
   controller; the daemon pushes the resulting container state back.
 - Hidden sections stay alive with `Offstage`/`TickerMode` so search text and

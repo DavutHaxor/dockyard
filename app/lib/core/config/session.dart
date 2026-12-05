@@ -70,7 +70,7 @@ class DockyardSession {
       json['critical_threshold'],
       DockyardSettings.defaultCriticalThreshold,
     );
-    if (warningThreshold >= criticalThreshold) {
+    if (criticalThreshold - warningThreshold < DockyardSettings.thresholdGap) {
       warningThreshold = DockyardSettings.defaultWarningThreshold;
       criticalThreshold = DockyardSettings.defaultCriticalThreshold;
     }

@@ -88,13 +88,10 @@ void main() {
         DockyardSettings.validateWarningThreshold('74', criticalThreshold: 90),
         isNull,
       );
-      expect(
-        DockyardSettings.validateWarningThreshold('0'),
-        contains('between 1 and 99'),
-      );
+      expect(DockyardSettings.validateWarningThreshold('0'), isNull);
       expect(
         DockyardSettings.validateWarningThreshold('95', criticalThreshold: 90),
-        contains('lower than the critical'),
+        contains('5% below'),
       );
       expect(
         DockyardSettings.validateCriticalThreshold('90', warningThreshold: 75),
@@ -103,11 +100,11 @@ void main() {
       expect(DockyardSettings.validateCriticalThreshold('100'), isNull);
       expect(
         DockyardSettings.validateCriticalThreshold('75', warningThreshold: 75),
-        contains('higher than the warning'),
+        contains('5% above'),
       );
       expect(
         DockyardSettings.validateCriticalThreshold('abc'),
-        contains('between 1 and 100'),
+        contains('between 0 and 100'),
       );
     });
 

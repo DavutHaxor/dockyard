@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/config/session_controller.dart';
 import '../../../core/config/settings.dart';
+import '../../../core/config/visibility_controller.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/state/live_controller.dart';
 import '../../../core/state/live_state.dart';
@@ -25,20 +26,15 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   static const _autoSaveDelay = Duration(milliseconds: 1200);
 
   final _formKey = GlobalKey<FormState>();
-  final _thresholdFormKey = GlobalKey<FormState>();
   late final String _sessionId;
   late final TextEditingController _serverController;
   late final TextEditingController _tokenController;
   late final TextEditingController _nameController;
-  late final TextEditingController _warningController;
-  late final TextEditingController _criticalController;
+  late double _warningThreshold;
+  late double _criticalThreshold;
 
   Timer? _saveTimer;
-  bool _obscureToken = true;
-  bool _obscureServerUrl = false;
   bool _showServerUrlInMenus = DockyardSettings.defaultShowServerUrl;
-  bool _saving = false;
-  bool _savingThresholds = false;
   bool _testing = false;
   _TestResult? _testResult;
 
@@ -50,12 +46,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     _serverController = TextEditingController(text: session.settings.serverUrl);
     _tokenController = TextEditingController(text: session.settings.adminToken);
     _nameController = TextEditingController(text: session.name);
-    _warningController = TextEditingController(
-      text: _formatThreshold(session.settings.warningThreshold),
+    final thresholds = _normalizedThresholds(
+      session.settings.warningThreshold,
+      session.settings.criticalThreshold,
     );
-    _criticalController = TextEditingController(
-      text: _formatThreshold(session.settings.criticalThreshold),
-    );
+    _warningThreshold = thresholds.warning;
+    _criticalThreshold = thresholds.critical;
     _showServerUrlInMenus = session.settings.showServerUrl;
   }
 
@@ -77,16 +73,28 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     _serverController.dispose();
     _tokenController.dispose();
     _nameController.dispose();
-    _warningController.dispose();
-    _criticalController.dispose();
     super.dispose();
   }
 
-  static String _formatThreshold(double value) =>
-      value == value.roundToDouble() ? value.toStringAsFixed(0) : '$value';
+  static ({double warning, double critical}) _normalizedThresholds(
+    double warning,
+    double critical,
+  ) {
+    var nextWarning = _snapThreshold(warning).clamp(0.0, 95.0);
+    var nextCritical = _snapThreshold(critical).clamp(5.0, 100.0);
+    if (nextCritical - nextWarning < DockyardSettings.thresholdGap) {
+      nextCritical = nextWarning + DockyardSettings.thresholdGap;
+    }
+    return (warning: nextWarning, critical: nextCritical);
+  }
+
+  static double _snapThreshold(double value) =>
+      (value / DockyardSettings.thresholdStep).round() *
+      DockyardSettings.thresholdStep;
 
   @override
   Widget build(BuildContext context) {
+    final visibility = ref.watch(fieldVisibilityProvider);
     return PageScaffold(
       title: 'Settings',
       child: SingleChildScrollView(
@@ -109,7 +117,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           keyboardType: TextInputType.url,
                           textInputAction: TextInputAction.next,
                           autocorrect: false,
-                          obscureText: _obscureServerUrl,
+                          obscureText: !visibility.showServerUrl,
                           validator: DockyardSettings.validateServerUrl,
                           onChanged: (_) => _scheduleSave(),
                           decoration: InputDecoration(
@@ -117,16 +125,20 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                             hintText: 'https://dockyard.example.com',
                             prefixIcon: const Icon(Icons.link_rounded),
                             suffixIcon: IconButton(
-                              tooltip: _obscureServerUrl
-                                  ? 'Show server URL'
-                                  : 'Hide server URL',
-                              onPressed: () => setState(
-                                () => _obscureServerUrl = !_obscureServerUrl,
+                              tooltip: visibility.showServerUrl
+                                  ? 'Hide server URL'
+                                  : 'Show server URL',
+                              onPressed: () => unawaited(
+                                ref
+                                    .read(fieldVisibilityProvider.notifier)
+                                    .setShowServerUrl(
+                                      !visibility.showServerUrl,
+                                    ),
                               ),
                               icon: Icon(
-                                _obscureServerUrl
-                                    ? Icons.visibility_rounded
-                                    : Icons.visibility_off_rounded,
+                                visibility.showServerUrl
+                                    ? Icons.visibility_off_rounded
+                                    : Icons.visibility_rounded,
                                 size: 20,
                               ),
                             ),
@@ -142,7 +154,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                         const SizedBox(height: 16),
                         TextFormField(
                           controller: _tokenController,
-                          obscureText: _obscureToken,
+                          obscureText: !visibility.showAdminToken,
                           autocorrect: false,
                           enableSuggestions: false,
                           validator: DockyardSettings.validateAdminToken,
@@ -158,16 +170,20 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                 'daemon.',
                             prefixIcon: const Icon(Icons.key_rounded),
                             suffixIcon: IconButton(
-                              tooltip: _obscureToken
-                                  ? 'Show token'
-                                  : 'Hide token',
-                              onPressed: () => setState(
-                                () => _obscureToken = !_obscureToken,
+                              tooltip: visibility.showAdminToken
+                                  ? 'Hide token'
+                                  : 'Show token',
+                              onPressed: () => unawaited(
+                                ref
+                                    .read(fieldVisibilityProvider.notifier)
+                                    .setShowAdminToken(
+                                      !visibility.showAdminToken,
+                                    ),
                               ),
                               icon: Icon(
-                                _obscureToken
-                                    ? Icons.visibility_rounded
-                                    : Icons.visibility_off_rounded,
+                                visibility.showAdminToken
+                                    ? Icons.visibility_off_rounded
+                                    : Icons.visibility_rounded,
                                 size: 20,
                               ),
                             ),
@@ -194,7 +210,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     runSpacing: 10,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      _AutoSaveStatus(saving: _saving),
                       OutlinedButton.icon(
                         onPressed: _testing ? null : _testConnection,
                         icon: _testing
@@ -231,78 +246,46 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             _SettingsSection(
               icon: Icons.notifications_active_rounded,
               title: 'Alert thresholds',
-              child: Form(
-                key: _thresholdFormKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        final warning = _ThresholdField(
-                          controller: _warningController,
-                          icon: Icons.warning_amber_rounded,
-                          label: 'Warning at',
-                          validator: (value) =>
-                              DockyardSettings.validateWarningThreshold(
-                                value,
-                                criticalThreshold:
-                                    DockyardSettings.parseThreshold(
-                                      _criticalController.text,
-                                    ),
-                              ),
-                        );
-                        final critical = _ThresholdField(
-                          controller: _criticalController,
-                          icon: Icons.error_outline_rounded,
-                          label: 'Critical at',
-                          validator: (value) =>
-                              DockyardSettings.validateCriticalThreshold(
-                                value,
-                                warningThreshold:
-                                    DockyardSettings.parseThreshold(
-                                      _warningController.text,
-                                    ),
-                              ),
-                        );
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final theme = Theme.of(context);
+                  final warning = _ThresholdSlider(
+                    key: const ValueKey('warning-threshold-slider'),
+                    icon: Icons.warning_amber_rounded,
+                    label: 'Warning at',
+                    value: _warningThreshold,
+                    min: DockyardSettings.minThreshold,
+                    max: DockyardSettings.maxThreshold,
+                    color: theme.brightness == Brightness.dark
+                        ? Colors.orange.shade300
+                        : Colors.orange.shade800,
+                    onChanged: _setWarningThreshold,
+                  );
+                  final critical = _ThresholdSlider(
+                    key: const ValueKey('critical-threshold-slider'),
+                    icon: Icons.error_outline_rounded,
+                    label: 'Critical at',
+                    value: _criticalThreshold,
+                    min: DockyardSettings.minThreshold,
+                    max: DockyardSettings.maxThreshold,
+                    color: theme.colorScheme.error,
+                    onChanged: _setCriticalThreshold,
+                  );
 
-                        if (constraints.maxWidth < 520) {
-                          return Column(
-                            children: [
-                              warning,
-                              const SizedBox(height: 16),
-                              critical,
-                            ],
-                          );
-                        }
-                        return Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(child: warning),
-                            const SizedBox(width: 16),
-                            Expanded(child: critical),
-                          ],
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: FilledButton.icon(
-                        onPressed: _savingThresholds ? null : _saveThresholds,
-                        icon: _savingThresholds
-                            ? const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Icon(Icons.save_rounded, size: 18),
-                        label: const Text('Save thresholds'),
-                      ),
-                    ),
-                  ],
-                ),
+                  if (constraints.maxWidth < 520) {
+                    return Column(
+                      children: [warning, const SizedBox(height: 20), critical],
+                    );
+                  }
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: warning),
+                      const SizedBox(width: 24),
+                      Expanded(child: critical),
+                    ],
+                  );
+                },
               ),
             ),
             const SizedBox(height: 16),
@@ -327,41 +310,43 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         .saveSettings(_sessionId, current.copyWith(showServerUrl: value));
   }
 
-  Future<void> _saveThresholds() async {
-    FocusScope.of(context).unfocus();
-    if (!(_thresholdFormKey.currentState?.validate() ?? false)) return;
-    final warning = DockyardSettings.parseThreshold(_warningController.text);
-    final critical = DockyardSettings.parseThreshold(_criticalController.text);
-    if (warning == null || critical == null) return;
+  void _setWarningThreshold(double value) {
+    final next = value.clamp(
+      DockyardSettings.minThreshold,
+      _criticalThreshold - DockyardSettings.thresholdGap,
+    );
+    if (next == _warningThreshold) return;
+    setState(() => _warningThreshold = next);
+    _saveThresholds();
+  }
 
-    final sessionId = _sessionId;
-    final current = ref.read(sessionSettingsProvider(sessionId));
-    if (current.warningThreshold == warning &&
-        current.criticalThreshold == critical) {
+  void _setCriticalThreshold(double value) {
+    final next = value.clamp(
+      _warningThreshold + DockyardSettings.thresholdGap,
+      DockyardSettings.maxThreshold,
+    );
+    if (next == _criticalThreshold) return;
+    setState(() => _criticalThreshold = next);
+    _saveThresholds();
+  }
+
+  void _saveThresholds() {
+    final current = ref.read(sessionSettingsProvider(_sessionId));
+    if (current.warningThreshold == _warningThreshold &&
+        current.criticalThreshold == _criticalThreshold) {
       return;
     }
-
-    setState(() => _savingThresholds = true);
-    try {
-      await ref
+    unawaited(
+      ref
           .read(sessionControllerProvider.notifier)
           .saveSettings(
-            sessionId,
+            _sessionId,
             current.copyWith(
-              warningThreshold: warning,
-              criticalThreshold: critical,
+              warningThreshold: _warningThreshold,
+              criticalThreshold: _criticalThreshold,
             ),
-          );
-      if (!mounted) return;
-      AppSnackBar.show(
-        ScaffoldMessenger.of(context),
-        Theme.of(context),
-        kind: AppSnackKind.success,
-        message: 'Alert thresholds saved',
-      );
-    } finally {
-      if (mounted) setState(() => _savingThresholds = false);
-    }
+          ),
+    );
   }
 
   void _scheduleSave() {
@@ -419,15 +404,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       return;
     }
 
-    if (updateUi) setState(() => _saving = true);
-    try {
-      await ref
-          .read(sessionControllerProvider.notifier)
-          .updateSession(_sessionId, settings: settings, name: name);
-      if (!mounted || !updateUi) return;
+    await ref
+        .read(sessionControllerProvider.notifier)
+        .updateSession(_sessionId, settings: settings, name: name);
+    if (mounted && updateUi) {
       setState(() => _testResult = null);
-    } finally {
-      if (mounted && updateUi) setState(() => _saving = false);
     }
   }
 
@@ -452,9 +433,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       setState(
         () => _testResult = const _TestResult(
           ok: true,
-          message:
-              'Authenticated with the daemon successfully. '
-              'Connection changes are saved automatically.',
+          message: 'Authenticated with the daemon successfully.',
         ),
       );
     } catch (error) {
@@ -508,72 +487,87 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   }
 }
 
-class _AutoSaveStatus extends StatelessWidget {
-  const _AutoSaveStatus({required this.saving});
+class _ThresholdSlider extends StatelessWidget {
+  const _ThresholdSlider({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.color,
+    required this.onChanged,
+  });
 
-  final bool saving;
+  final IconData icon;
+  final String label;
+  final double value;
+  final double min;
+  final double max;
+  final Color color;
+  final ValueChanged<double> onChanged;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final color = theme.colorScheme.onSurfaceVariant;
+    final scheme = theme.colorScheme;
+    final divisions = ((max - min) / DockyardSettings.thresholdStep)
+        .round()
+        .clamp(1, 20);
+    final clamped = value.clamp(min, max);
+    final percent = '${clamped.toStringAsFixed(0)}%';
 
-    if (saving) {
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const SizedBox(
-            width: 14,
-            height: 14,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            'Saving…',
-            style: theme.textTheme.bodySmall?.copyWith(color: color),
-          ),
-        ],
-      );
-    }
-
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Icon(Icons.cloud_done_rounded, size: 16, color: color),
-        const SizedBox(width: 6),
-        Text(
-          'Changes save automatically',
-          style: theme.textTheme.bodySmall?.copyWith(color: color),
+        Row(
+          children: [
+            Icon(icon, size: 18, color: color),
+            const SizedBox(width: 8),
+            Text(
+              label,
+              style: theme.textTheme.labelLarge?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const Spacer(),
+            Text(
+              percent,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            Text(
+              '${min.toStringAsFixed(0)}%',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+            Expanded(
+              child: Slider(
+                min: min,
+                max: max,
+                divisions: divisions,
+                value: clamped,
+                label: percent,
+                activeColor: color,
+                onChanged: onChanged,
+              ),
+            ),
+            Text(
+              '${max.toStringAsFixed(0)}%',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
         ),
       ],
-    );
-  }
-}
-
-class _ThresholdField extends StatelessWidget {
-  const _ThresholdField({
-    required this.controller,
-    required this.icon,
-    required this.label,
-    required this.validator,
-  });
-
-  final TextEditingController controller;
-  final IconData icon;
-  final String label;
-  final FormFieldValidator<String> validator;
-
-  @override
-  Widget build(BuildContext context) {
-    return TextFormField(
-      controller: controller,
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      validator: validator,
-      decoration: InputDecoration(
-        labelText: label,
-        suffixText: '%',
-        prefixIcon: Icon(icon),
-      ),
     );
   }
 }
@@ -867,6 +861,7 @@ class _ColorChoiceRow extends StatelessWidget {
             ),
             Expanded(
               child: Slider(
+                key: ValueKey('$kind-intensity-slider'),
                 min: 0,
                 max: 1,
                 divisions: divisions,

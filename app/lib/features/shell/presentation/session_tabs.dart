@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/config/session.dart';
 import '../../../core/config/session_controller.dart';
 import '../../../core/config/settings.dart';
+import '../../../core/config/visibility_controller.dart';
 import '../../../core/state/live_controller.dart';
 import '../../../core/state/live_state.dart';
 import '../../../shared/widgets/app_snack_bar.dart';
@@ -352,20 +353,18 @@ class _NewSessionDraft {
   final DockyardSettings settings;
 }
 
-class _AddSessionDialog extends StatefulWidget {
+class _AddSessionDialog extends ConsumerStatefulWidget {
   const _AddSessionDialog();
 
   @override
-  State<_AddSessionDialog> createState() => _AddSessionDialogState();
+  ConsumerState<_AddSessionDialog> createState() => _AddSessionDialogState();
 }
 
-class _AddSessionDialogState extends State<_AddSessionDialog> {
+class _AddSessionDialogState extends ConsumerState<_AddSessionDialog> {
   final _formKey = GlobalKey<FormState>();
   final _serverController = TextEditingController();
   final _tokenController = TextEditingController();
   final _nameController = TextEditingController();
-
-  bool _obscureToken = true;
 
   @override
   void dispose() {
@@ -377,6 +376,7 @@ class _AddSessionDialogState extends State<_AddSessionDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final visibility = ref.watch(fieldVisibilityProvider);
     return AlertDialog(
       title: const Text('Add session'),
       content: SizedBox(
@@ -406,7 +406,7 @@ class _AddSessionDialogState extends State<_AddSessionDialog> {
               const SizedBox(height: 14),
               TextFormField(
                 controller: _tokenController,
-                obscureText: _obscureToken,
+                obscureText: !visibility.showAdminToken,
                 autocorrect: false,
                 enableSuggestions: false,
                 textInputAction: TextInputAction.next,
@@ -416,13 +416,18 @@ class _AddSessionDialogState extends State<_AddSessionDialog> {
                   hintText: 'DOCKYARD_ADMIN_TOKEN',
                   prefixIcon: const Icon(Icons.key_rounded),
                   suffixIcon: IconButton(
-                    tooltip: _obscureToken ? 'Show token' : 'Hide token',
-                    onPressed: () =>
-                        setState(() => _obscureToken = !_obscureToken),
+                    tooltip: visibility.showAdminToken
+                        ? 'Hide token'
+                        : 'Show token',
+                    onPressed: () => unawaited(
+                      ref
+                          .read(fieldVisibilityProvider.notifier)
+                          .setShowAdminToken(!visibility.showAdminToken),
+                    ),
                     icon: Icon(
-                      _obscureToken
-                          ? Icons.visibility_rounded
-                          : Icons.visibility_off_rounded,
+                      visibility.showAdminToken
+                          ? Icons.visibility_off_rounded
+                          : Icons.visibility_rounded,
                       size: 20,
                     ),
                   ),

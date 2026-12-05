@@ -71,9 +71,10 @@ The Linux window starts maximized. Press `F11` to toggle fullscreen, or
 
 The admin token is stored in the local settings file
 (`~/.config/dockyard/settings.json`, or `$XDG_CONFIG_HOME/dockyard/settings.json`
-when set) and obscured in the form. Moving it to the OS keyring is tracked as a
-follow-up; use a dedicated strong token and a trusted network or TLS reverse
-proxy.
+when set) and hidden in the form by default. The show/hide toggles for the
+server URL and admin token are remembered in the `visibility` section. Moving
+the token to the OS keyring is tracked as a follow-up; use a dedicated strong
+token and a trusted network or TLS reverse proxy.
 
 The file is pretty-printed JSON with named sections, so it can be inspected or
 edited by hand:
@@ -98,6 +99,10 @@ edited by hand:
     "accent": "amber",
     "backgroundIntensity": 0.05,
     "accentIntensity": 1.0
+  },
+  "visibility": {
+    "serverUrl": true,
+    "adminToken": false
   }
 }
 ```
