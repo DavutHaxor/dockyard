@@ -390,21 +390,34 @@ void main() {
       find.descendant(of: finder, matching: find.byType(Slider)),
     );
 
-    sliderFor(warningFinder).onChanged!(80);
+    void releaseSlider(Finder finder, double value) {
+      final slider = sliderFor(finder);
+      slider.onChangeStart!(slider.value);
+      slider.onChanged!(value);
+      slider.onChangeEnd!(value);
+    }
+
+    releaseSlider(warningFinder, 80);
+    await tester.pump(const Duration(milliseconds: 299));
+    expect(settings().warningThreshold, 75);
+    await tester.pump(const Duration(milliseconds: 1));
     await tester.pumpAndSettle();
     expect(settings().warningThreshold, 80);
 
     // Warning cannot get closer than 5% to critical.
-    sliderFor(warningFinder).onChanged!(90);
+    releaseSlider(warningFinder, 90);
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
     expect(settings().warningThreshold, 85);
 
     // Critical cannot get closer than 5% to warning.
-    sliderFor(criticalFinder).onChanged!(85);
+    releaseSlider(criticalFinder, 85);
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
     expect(settings().criticalThreshold, 90);
 
-    sliderFor(criticalFinder).onChanged!(100);
+    releaseSlider(criticalFinder, 100);
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
     expect(settings().criticalThreshold, 100);
     expect(settings().warningThreshold, 85);
@@ -416,6 +429,13 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     expect(settings().warningThreshold, 95);
+
+    await tester.enterText(warningInput, '90');
+    await tester.pump(const Duration(milliseconds: 1199));
+    expect(settings().warningThreshold, 95);
+    await tester.pump(const Duration(milliseconds: 1));
+    await tester.pumpAndSettle();
+    expect(settings().warningThreshold, 90);
 
     final warningInputSize = tester.getSize(warningInput);
     final warningLayoutSize = tester.getSize(

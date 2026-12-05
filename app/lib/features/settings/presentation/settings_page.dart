@@ -523,19 +523,30 @@ class _ThresholdSlider extends StatefulWidget {
 }
 
 class _ThresholdSliderState extends State<_ThresholdSlider> {
+  static const _updateDelay = Duration(milliseconds: 1200);
+  static const _sliderUpdateDelay = Duration(milliseconds: 300);
+
   late final TextEditingController _valueController;
   late final FocusNode _valueFocusNode;
+  Timer? _updateTimer;
+  Timer? _sliderUpdateTimer;
+  late double _sliderValue;
+  bool _isDragging = false;
 
   @override
   void initState() {
     super.initState();
     _valueController = TextEditingController(text: _format(widget.value));
     _valueFocusNode = FocusNode()..addListener(_handleFocusChange);
+    _sliderValue = widget.value;
   }
 
   @override
   void didUpdateWidget(covariant _ThresholdSlider oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!_isDragging && oldWidget.value != widget.value) {
+      _sliderValue = widget.value;
+    }
     if (!_valueFocusNode.hasFocus && oldWidget.value != widget.value) {
       _setValueText(widget.value);
     }
@@ -546,6 +557,8 @@ class _ThresholdSliderState extends State<_ThresholdSlider> {
     _valueFocusNode.removeListener(_handleFocusChange);
     _valueFocusNode.dispose();
     _valueController.dispose();
+    _updateTimer?.cancel();
+    _sliderUpdateTimer?.cancel();
     super.dispose();
   }
 
@@ -555,6 +568,10 @@ class _ThresholdSliderState extends State<_ThresholdSlider> {
   }
 
   void _commitValue() {
+    _updateTimer?.cancel();
+    _updateTimer = null;
+    _sliderUpdateTimer?.cancel();
+    _sliderUpdateTimer = null;
     final parsed = double.tryParse(_valueController.text);
     if (parsed == null) {
       _setValueText(widget.value);
@@ -567,6 +584,36 @@ class _ThresholdSliderState extends State<_ThresholdSlider> {
     final next = snapped.clamp(widget.allowedMin, widget.allowedMax);
     _setValueText(next);
     if (next != widget.value) widget.onChanged(next);
+  }
+
+  void _scheduleValueUpdate(String _) {
+    _updateTimer?.cancel();
+    _sliderUpdateTimer?.cancel();
+    _sliderUpdateTimer = null;
+    _sliderValue = widget.value;
+    _updateTimer = Timer(_updateDelay, _commitValue);
+  }
+
+  void _handleSliderChangeStart(double _) {
+    _updateTimer?.cancel();
+    _updateTimer = null;
+    _sliderUpdateTimer?.cancel();
+    _sliderUpdateTimer = null;
+    _isDragging = true;
+  }
+
+  void _handleSliderChanged(double value) {
+    setState(() => _sliderValue = value);
+  }
+
+  void _handleSliderChangeEnd(double value) {
+    _isDragging = false;
+    _sliderValue = value;
+    _sliderUpdateTimer?.cancel();
+    _sliderUpdateTimer = Timer(_sliderUpdateDelay, () {
+      _sliderUpdateTimer = null;
+      if (mounted && value != widget.value) widget.onChanged(value);
+    });
   }
 
   void _setValueText(double value) {
@@ -588,7 +635,7 @@ class _ThresholdSliderState extends State<_ThresholdSlider> {
         ((widget.max - widget.min) / DockyardSettings.thresholdStep)
             .round()
             .clamp(1, 20);
-    final clamped = widget.value.clamp(widget.min, widget.max);
+    final clamped = _sliderValue.clamp(widget.min, widget.max);
     final percent = '${clamped.toStringAsFixed(0)}%';
 
     return IntrinsicHeight(
@@ -628,7 +675,9 @@ class _ThresholdSliderState extends State<_ThresholdSlider> {
                         value: clamped,
                         label: percent,
                         activeColor: widget.color,
-                        onChanged: widget.onChanged,
+                        onChangeStart: _handleSliderChangeStart,
+                        onChanged: _handleSliderChanged,
+                        onChangeEnd: _handleSliderChangeEnd,
                       ),
                     ),
                     Text(
@@ -657,6 +706,7 @@ class _ThresholdSliderState extends State<_ThresholdSlider> {
               textAlign: TextAlign.center,
               textAlignVertical: TextAlignVertical.center,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              onChanged: _scheduleValueUpdate,
               onSubmitted: (_) => _commitValue(),
               onTapOutside: (_) => _valueFocusNode.unfocus(),
               decoration: InputDecoration(
