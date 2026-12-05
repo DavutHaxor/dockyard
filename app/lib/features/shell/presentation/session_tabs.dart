@@ -99,11 +99,7 @@ class _SessionTabsState extends ConsumerState<SessionTabs> {
                                     .read(sessionControllerProvider.notifier)
                                     .select(session.id),
                               ),
-                              onClose: () => unawaited(
-                                ref
-                                    .read(sessionControllerProvider.notifier)
-                                    .remove(session.id),
-                              ),
+                              onClose: () => unawaited(_closeSession(session)),
                             ),
                           ),
                         _AddSessionButton(
@@ -158,6 +154,37 @@ class _SessionTabsState extends ConsumerState<SessionTabs> {
       );
       if (target != position.pixels) _scroll.jumpTo(target);
     });
+  }
+
+  Future<void> _closeSession(DockyardSession session) async {
+    final hasSavedConnection =
+        session.settings.adminToken.trim().isNotEmpty ||
+        session.settings.normalizedServerUrl.isNotEmpty;
+    if (hasSavedConnection) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Close session?'),
+          content: const Text(
+            'This session has a saved server address or admin token. '
+            'Closing it removes the session and its saved connection settings.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Close session'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
+
+    await ref.read(sessionControllerProvider.notifier).remove(session.id);
   }
 
   Future<void> _addSession(BuildContext context) async {

@@ -563,6 +563,12 @@ void main() {
 
     expect(find.text('Add session'), findsNothing);
     expect(find.byTooltip('Close session'), findsNWidgets(2));
+
+    await tester.tap(find.byTooltip('Close session').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Close session?'), findsNothing);
+    expect(find.byTooltip('Close session'), findsNothing);
   });
 
   testWidgets('validates the other field when a session is partly filled', (
@@ -595,7 +601,38 @@ void main() {
     await tester.tap(find.byTooltip('Close session').first);
     await tester.pumpAndSettle();
 
+    expect(find.text('Close session?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Alpha'), findsOneWidget);
+    expect(find.text('Beta'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Close session').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Close session'));
+    await tester.pumpAndSettle();
+
     expect(find.text('Alpha'), findsNothing);
+    expect(find.text('Beta'), findsOneWidget);
+  });
+
+  testWidgets('confirms closing a session with a token but no server URL', (
+    tester,
+  ) async {
+    final preferences = _sessionsConfig(['Alpha', 'Beta']);
+    final sessions =
+        preferences[ConfigKeys.sessions] as List<Map<String, Object?>>;
+    sessions.first['server_url'] = '';
+    sessions.first['admin_token'] = '0123456789abcdef';
+    await _pumpApp(tester, preferences: preferences);
+
+    await tester.tap(find.byTooltip('Close session').first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Close session?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Alpha'), findsOneWidget);
     expect(find.text('Beta'), findsOneWidget);
   });
 
