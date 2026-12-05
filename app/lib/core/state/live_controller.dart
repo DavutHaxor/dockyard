@@ -232,6 +232,14 @@ class LiveController extends StateNotifier<LiveState> {
     );
   }
 
+  void clearAlerts() {
+    _update((current) => current.copyWith(alerts: const []));
+  }
+
+  void clearEvents() {
+    _update((current) => current.copyWith(events: const []));
+  }
+
   void _handleMessage(dynamic message) {
     if (_disposed) return;
     try {

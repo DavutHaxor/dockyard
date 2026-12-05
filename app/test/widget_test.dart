@@ -459,7 +459,7 @@ void main() {
       slider.onChangeEnd!(value);
     }
 
-    releaseSlider(warningFinder, 80);
+    releaseSlider(warningFinder, 82);
     await tester.pump(const Duration(milliseconds: 299));
     expect(settings().warningThreshold, 75);
     await tester.pump(const Duration(milliseconds: 1));

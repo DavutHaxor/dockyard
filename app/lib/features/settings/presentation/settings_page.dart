@@ -603,17 +603,27 @@ class _ThresholdSliderState extends State<_ThresholdSlider> {
   }
 
   void _handleSliderChanged(double value) {
-    setState(() => _sliderValue = value);
+    final next = _snapSliderValue(value);
+    if (next == _sliderValue) return;
+    setState(() => _sliderValue = next);
   }
 
   void _handleSliderChangeEnd(double value) {
     _isDragging = false;
-    _sliderValue = value;
+    final next = _snapSliderValue(value);
+    _sliderValue = next;
     _sliderUpdateTimer?.cancel();
     _sliderUpdateTimer = Timer(_sliderUpdateDelay, () {
       _sliderUpdateTimer = null;
-      if (mounted && value != widget.value) widget.onChanged(value);
+      if (mounted && next != widget.value) widget.onChanged(next);
     });
+  }
+
+  double _snapSliderValue(double value) {
+    final snapped =
+        (value / DockyardSettings.thresholdStep).round() *
+        DockyardSettings.thresholdStep;
+    return snapped.clamp(widget.allowedMin, widget.allowedMax);
   }
 
   void _setValueText(double value) {
@@ -631,11 +641,9 @@ class _ThresholdSliderState extends State<_ThresholdSlider> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final divisions =
-        ((widget.max - widget.min) / DockyardSettings.thresholdStep)
-            .round()
-            .clamp(1, 20);
     final clamped = _sliderValue.clamp(widget.min, widget.max);
+    final divisions =
+        ((widget.max - widget.min) / DockyardSettings.thresholdStep).round();
     final percent = '${clamped.toStringAsFixed(0)}%';
 
     return IntrinsicHeight(
@@ -668,16 +676,22 @@ class _ThresholdSliderState extends State<_ThresholdSlider> {
                       ),
                     ),
                     Expanded(
-                      child: Slider(
-                        min: widget.min,
-                        max: widget.max,
-                        divisions: divisions,
-                        value: clamped,
-                        label: percent,
-                        activeColor: widget.color,
-                        onChangeStart: _handleSliderChangeStart,
-                        onChanged: _handleSliderChanged,
-                        onChangeEnd: _handleSliderChangeEnd,
+                      child: SliderTheme(
+                        data: SliderTheme.of(context).copyWith(
+                          trackShape: _ThresholdSliderTrackShape(
+                            divisions: divisions,
+                          ),
+                        ),
+                        child: Slider(
+                          min: widget.min,
+                          max: widget.max,
+                          value: clamped,
+                          label: percent,
+                          activeColor: widget.color,
+                          onChangeStart: _handleSliderChangeStart,
+                          onChanged: _handleSliderChanged,
+                          onChangeEnd: _handleSliderChangeEnd,
+                        ),
                       ),
                     ),
                     Text(
@@ -722,6 +736,73 @@ class _ThresholdSliderState extends State<_ThresholdSlider> {
         ],
       ),
     );
+  }
+}
+
+class _ThresholdSliderTrackShape extends RoundedRectSliderTrackShape {
+  const _ThresholdSliderTrackShape({required this.divisions});
+
+  final int divisions;
+
+  @override
+  void paint(
+    PaintingContext context,
+    Offset offset, {
+    required RenderBox parentBox,
+    required SliderThemeData sliderTheme,
+    required Animation<double> enableAnimation,
+    required TextDirection textDirection,
+    required Offset thumbCenter,
+    Offset? secondaryOffset,
+    bool isDiscrete = false,
+    bool isEnabled = false,
+    double additionalActiveTrackHeight = 2,
+  }) {
+    super.paint(
+      context,
+      offset,
+      parentBox: parentBox,
+      sliderTheme: sliderTheme,
+      enableAnimation: enableAnimation,
+      textDirection: textDirection,
+      thumbCenter: thumbCenter,
+      secondaryOffset: secondaryOffset,
+      isDiscrete: isDiscrete,
+      isEnabled: isEnabled,
+      additionalActiveTrackHeight: additionalActiveTrackHeight,
+    );
+
+    final tickShape = sliderTheme.tickMarkShape!;
+    final tickWidth = tickShape
+        .getPreferredSize(sliderTheme: sliderTheme, isEnabled: isEnabled)
+        .width;
+    final trackRect = getPreferredRect(
+      parentBox: parentBox,
+      offset: offset,
+      sliderTheme: sliderTheme,
+      isEnabled: isEnabled,
+      isDiscrete: false,
+    );
+    final trackPadding = trackRect.height;
+    final adjustedTrackWidth = trackRect.width - trackPadding;
+    if (adjustedTrackWidth / divisions < 3 * tickWidth) return;
+
+    for (var index = 0; index <= divisions; index++) {
+      final dx =
+          trackRect.left +
+          index / divisions * adjustedTrackWidth +
+          trackPadding / 2;
+      tickShape.paint(
+        context,
+        Offset(dx, trackRect.center.dy),
+        parentBox: parentBox,
+        sliderTheme: sliderTheme,
+        enableAnimation: enableAnimation,
+        thumbCenter: thumbCenter,
+        isEnabled: isEnabled,
+        textDirection: textDirection,
+      );
+    }
   }
 }
 

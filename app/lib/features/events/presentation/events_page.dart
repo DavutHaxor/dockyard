@@ -23,6 +23,15 @@ class EventsPage extends ConsumerWidget {
     return PageScaffold(
       title: 'Events',
       subtitle: 'Container lifecycle, threshold, and daemon connection events.',
+      actions: events.isEmpty
+          ? const []
+          : [
+              TextButton.icon(
+                onPressed: () => _confirmClearAll(context, ref, sessionId),
+                icon: const Icon(Icons.delete_sweep_outlined),
+                label: const Text('Clear all'),
+              ),
+            ],
       child: events.isEmpty
           ? EmptyState(
               icon: Icons.event_note_outlined,
@@ -51,6 +60,35 @@ class EventsPage extends ConsumerWidget {
                   _EventTile(event: events[events.length - index - 1]),
             ),
     );
+  }
+
+  Future<void> _confirmClearAll(
+    BuildContext context,
+    WidgetRef ref,
+    String sessionId,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Clear all events?'),
+        content: const Text(
+          'This removes all events currently shown for this session. '
+          'New events will continue to appear.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Clear all'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    ref.read(liveControllerProvider(sessionId).notifier).clearEvents();
   }
 }
 

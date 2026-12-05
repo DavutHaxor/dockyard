@@ -27,6 +27,15 @@ class AlertsPage extends ConsumerWidget {
     return PageScaffold(
       title: 'Alerts',
       subtitle: 'Stopped containers and threshold alert history.',
+      actions: alerts.isEmpty
+          ? const []
+          : [
+              TextButton.icon(
+                onPressed: () => ref.read(provider.notifier).clearAlerts(),
+                icon: const Icon(Icons.delete_sweep_outlined),
+                label: const Text('Clear all'),
+              ),
+            ],
       child: alerts.isEmpty && stoppedContainers.isEmpty
           ? EmptyState(
               icon: Icons.notifications_none_rounded,
