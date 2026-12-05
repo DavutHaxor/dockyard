@@ -1,18 +1,17 @@
+import 'package:dockyard/core/config/preferences.dart';
 import 'package:dockyard/core/config/session.dart';
 import 'package:dockyard/core/config/session_controller.dart';
 import 'package:dockyard/core/config/settings.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('migrates the previous single-connection settings', () async {
-    SharedPreferences.setMockInitialValues({
+    final preferences = MemoryPreferences({
       'dockyard.server_url': 'http://192.168.1.20:8080/',
       'dockyard.admin_token': '0123456789abcdef',
     });
-    final preferences = await SharedPreferences.getInstance();
     final controller = SessionController(preferences);
     addTearDown(controller.dispose);
 
@@ -26,8 +25,7 @@ void main() {
   });
 
   test('adds, updates, selects, and persists sessions', () async {
-    SharedPreferences.setMockInitialValues({});
-    final preferences = await SharedPreferences.getInstance();
+    final preferences = MemoryPreferences();
     final controller = SessionController(preferences);
     addTearDown(controller.dispose);
 
@@ -73,8 +71,7 @@ void main() {
   });
 
   test('removes a session and keeps at least one tab', () async {
-    SharedPreferences.setMockInitialValues({});
-    final preferences = await SharedPreferences.getInstance();
+    final preferences = MemoryPreferences();
     final controller = SessionController(preferences);
     addTearDown(controller.dispose);
 

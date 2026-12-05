@@ -1,18 +1,18 @@
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
+import '../config/preferences.dart';
 import '../config/session_controller.dart';
 import 'theme_settings.dart';
 
-const _themeKey = 'dockyard.theme.v1';
+const _legacyThemeKey = 'dockyard.theme.v1';
 
 /// Owns the app-wide background and accent selection.
 class ThemeController extends StateNotifier<AppThemeState> {
   ThemeController(this._preferences) : super(_load(_preferences));
 
-  final SharedPreferences _preferences;
+  final Preferences _preferences;
   Future<void> _pendingWrite = Future<void>.value();
 
   Future<void> selectBackground(ThemeColorChoice choice) async {
@@ -47,56 +47,62 @@ class ThemeController extends StateNotifier<AppThemeState> {
     await _persist();
   }
 
-  static AppThemeState _load(SharedPreferences preferences) {
-    final raw = preferences.getString(_themeKey);
-    if (raw != null && raw.isNotEmpty) {
-      try {
-        final decoded = jsonDecode(raw);
-        if (decoded is Map<String, dynamic>) {
-          final background = decoded['background'];
-          final accent = decoded['accent'];
-          final backgroundIntensity = decoded['backgroundIntensity'];
-          final accentIntensity = decoded['accentIntensity'];
-          final backgroundChoice = ThemePalette.background(
-            background is String ? background : null,
-          );
-          final storedAccentChoice = ThemePalette.accent(
-            accent is String ? accent : null,
-          );
-          final accentChoice =
-              AppThemeState.isDisallowedColorPair(
-                backgroundChoice,
-                storedAccentChoice,
-              )
-              ? ThemePalette.defaultAccent
-              : storedAccentChoice;
-          final defaultBackgroundIntensity = AppThemeState
-              .defaultBackgroundIntensity
-              .clamp(
-                AppThemeState.minBackgroundIntensityFor(backgroundChoice),
-                AppThemeState.maxBackgroundIntensityFor(backgroundChoice),
-              )
-              .toDouble();
-          return AppThemeState(
-            background: backgroundChoice,
-            accent: accentChoice,
-            backgroundIntensity: _backgroundIntensity(
-              backgroundIntensity,
-              backgroundChoice,
-              defaultBackgroundIntensity,
-            ),
-            accentIntensity: _intensity(
-              accentIntensity,
-              AppThemeState.defaultAccentIntensity,
-              AppThemeState.maxAccentIntensity,
-              2,
-            ),
-          );
+  static AppThemeState _load(Preferences preferences) {
+    Object? stored = preferences.read(ConfigKeys.theme);
+    if (stored == null) {
+      final legacy = preferences.read(_legacyThemeKey);
+      if (legacy is String && legacy.isNotEmpty) {
+        try {
+          stored = jsonDecode(legacy);
+        } on FormatException {
+          // Fall back to the defaults when the stored value is malformed.
         }
-      } catch (_) {
-        // Fall back to the defaults when the stored value is malformed.
       }
     }
+
+    if (stored is Map) {
+      final decoded = Map<String, Object?>.from(stored);
+      final background = decoded['background'];
+      final accent = decoded['accent'];
+      final backgroundIntensity = decoded['backgroundIntensity'];
+      final accentIntensity = decoded['accentIntensity'];
+      final backgroundChoice = ThemePalette.background(
+        background is String ? background : null,
+      );
+      final storedAccentChoice = ThemePalette.accent(
+        accent is String ? accent : null,
+      );
+      final accentChoice =
+          AppThemeState.isDisallowedColorPair(
+            backgroundChoice,
+            storedAccentChoice,
+          )
+          ? ThemePalette.defaultAccent
+          : storedAccentChoice;
+      final defaultBackgroundIntensity = AppThemeState
+          .defaultBackgroundIntensity
+          .clamp(
+            AppThemeState.minBackgroundIntensityFor(backgroundChoice),
+            AppThemeState.maxBackgroundIntensityFor(backgroundChoice),
+          )
+          .toDouble();
+      return AppThemeState(
+        background: backgroundChoice,
+        accent: accentChoice,
+        backgroundIntensity: _backgroundIntensity(
+          backgroundIntensity,
+          backgroundChoice,
+          defaultBackgroundIntensity,
+        ),
+        accentIntensity: _intensity(
+          accentIntensity,
+          AppThemeState.defaultAccentIntensity,
+          AppThemeState.maxAccentIntensity,
+          2,
+        ),
+      );
+    }
+
     return const AppThemeState();
   }
 
@@ -143,15 +149,14 @@ class ThemeController extends StateNotifier<AppThemeState> {
 
   Future<void> _persist() {
     final write = _pendingWrite.then(
-      (_) => _preferences.setString(
-        _themeKey,
-        jsonEncode({
+      (_) => _preferences.write({
+        ConfigKeys.theme: {
           'background': state.background.id,
           'accent': state.accent.id,
           'backgroundIntensity': state.backgroundIntensity,
           'accentIntensity': state.accentIntensity,
-        }),
-      ),
+        },
+      }),
     );
     _pendingWrite = write.then<void>(
       (_) {},
@@ -163,5 +168,5 @@ class ThemeController extends StateNotifier<AppThemeState> {
 
 final themeControllerProvider =
     StateNotifierProvider<ThemeController, AppThemeState>(
-      (ref) => ThemeController(ref.watch(sharedPreferencesProvider)),
+      (ref) => ThemeController(ref.watch(preferencesProvider)),
     );

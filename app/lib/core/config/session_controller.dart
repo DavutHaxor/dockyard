@@ -1,13 +1,11 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
+import 'preferences.dart';
 import 'session.dart';
 import 'settings.dart';
 
-const _sessionsKey = 'dockyard.sessions.v2';
 const _legacyServerUrlKey = 'dockyard.server_url';
 const _legacyAdminTokenKey = 'dockyard.admin_token';
 
@@ -48,46 +46,39 @@ class SessionState {
 class SessionController extends StateNotifier<SessionState> {
   SessionController(this._preferences) : super(_load(_preferences));
 
-  final SharedPreferences _preferences;
+  final Preferences _preferences;
   Future<void> _pendingWrite = Future<void>.value();
 
-  static SessionState _load(SharedPreferences preferences) {
-    final raw = preferences.getString(_sessionsKey);
-    if (raw != null && raw.isNotEmpty) {
-      try {
-        final decoded = jsonDecode(raw);
-        if (decoded is Map<String, dynamic>) {
-          final rawSessions = decoded['sessions'];
-          if (rawSessions is List) {
-            final sessions = <DockyardSession>[];
-            for (final item in rawSessions) {
-              if (item is! Map<String, dynamic>) continue;
-              try {
-                sessions.add(DockyardSession.fromJson(item));
-              } on FormatException {
-                // Skip a malformed entry but keep the rest of the sessions.
-              }
-            }
-            if (sessions.isNotEmpty) {
-              final rawActive = decoded['active'];
-              final activeId =
-                  sessions.any((session) => session.id == rawActive)
-                  ? rawActive as String
-                  : sessions.first.id;
-              return SessionState(sessions: sessions, activeId: activeId);
-            }
-          }
+  static SessionState _load(Preferences preferences) {
+    final rawSessions = preferences.read(ConfigKeys.sessions);
+    if (rawSessions is List) {
+      final sessions = <DockyardSession>[];
+      for (final item in rawSessions) {
+        if (item is! Map) continue;
+        try {
+          sessions.add(
+            DockyardSession.fromJson(Map<String, dynamic>.from(item)),
+          );
+        } on FormatException {
+          // Skip a malformed entry but keep the rest of the sessions.
         }
-      } on FormatException {
-        // Fall through to the legacy settings migration.
+      }
+      if (sessions.isNotEmpty) {
+        final rawActive = preferences.read(ConfigKeys.activeSession);
+        final activeId = sessions.any((session) => session.id == rawActive)
+            ? rawActive as String
+            : sessions.first.id;
+        return SessionState(sessions: sessions, activeId: activeId);
       }
     }
 
+    final legacyServerUrl = preferences.read(_legacyServerUrlKey);
+    final legacyAdminToken = preferences.read(_legacyAdminTokenKey);
     final legacySettings = DockyardSettings(
-      serverUrl:
-          preferences.getString(_legacyServerUrlKey) ??
-          DockyardSettings.defaultServerUrl,
-      adminToken: preferences.getString(_legacyAdminTokenKey) ?? '',
+      serverUrl: legacyServerUrl is String
+          ? legacyServerUrl
+          : DockyardSettings.defaultServerUrl,
+      adminToken: legacyAdminToken is String ? legacyAdminToken : '',
     ).normalized();
     final session = DockyardSession(id: 'default', settings: legacySettings);
     return SessionState(sessions: [session], activeId: session.id);
@@ -154,14 +145,14 @@ class SessionController extends StateNotifier<SessionState> {
   }
 
   Future<void> _persist() {
-    final payload = jsonEncode({
-      'active': state.activeId,
-      'sessions': [for (final session in state.sessions) session.toJson()],
-    });
+    final payload = <String, Object?>{
+      ConfigKeys.activeSession: state.activeId,
+      ConfigKeys.sessions: [
+        for (final session in state.sessions) session.toJson(),
+      ],
+    };
 
-    final write = _pendingWrite.then(
-      (_) => _preferences.setString(_sessionsKey, payload),
-    );
+    final write = _pendingWrite.then((_) => _preferences.write(payload));
     _pendingWrite = write.then<void>(
       (_) {},
       onError: (Object _, StackTrace _) {},
@@ -181,15 +172,13 @@ class SessionController extends StateNotifier<SessionState> {
   }
 }
 
-final sharedPreferencesProvider = Provider<SharedPreferences>((ref) {
-  throw UnimplementedError(
-    'sharedPreferencesProvider must be overridden in main()',
-  );
+final preferencesProvider = Provider<Preferences>((ref) {
+  throw UnimplementedError('preferencesProvider must be overridden in main()');
 });
 
 final sessionControllerProvider =
     StateNotifierProvider<SessionController, SessionState>(
-      (ref) => SessionController(ref.watch(sharedPreferencesProvider)),
+      (ref) => SessionController(ref.watch(preferencesProvider)),
     );
 
 final activeSessionIdProvider = Provider<String>(

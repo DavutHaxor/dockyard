@@ -22,14 +22,18 @@ class SettingsPage extends ConsumerStatefulWidget {
 }
 
 class _SettingsPageState extends ConsumerState<SettingsPage> {
+  static const _autoSaveDelay = Duration(milliseconds: 1200);
+
   final _formKey = GlobalKey<FormState>();
   final _thresholdFormKey = GlobalKey<FormState>();
+  late final String _sessionId;
   late final TextEditingController _serverController;
   late final TextEditingController _tokenController;
   late final TextEditingController _nameController;
   late final TextEditingController _warningController;
   late final TextEditingController _criticalController;
 
+  Timer? _saveTimer;
   bool _obscureToken = true;
   bool _obscureServerUrl = false;
   bool _showServerUrlInMenus = DockyardSettings.defaultShowServerUrl;
@@ -41,6 +45,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   @override
   void initState() {
     super.initState();
+    _sessionId = ref.read(activeSessionIdProvider);
     final session = ref.read(activeSessionProvider);
     _serverController = TextEditingController(text: session.settings.serverUrl);
     _tokenController = TextEditingController(text: session.settings.adminToken);
@@ -55,7 +60,20 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   }
 
   @override
+  void deactivate() {
+    final hadPendingSave = _saveTimer?.isActive ?? false;
+    _saveTimer?.cancel();
+    if (hadPendingSave) {
+      // Persist the last edit before this page is torn down (for example when
+      // switching sessions). The async tail cannot touch the UI after dispose.
+      unawaited(_save(updateUi: false));
+    }
+    super.deactivate();
+  }
+
+  @override
   void dispose() {
+    _saveTimer?.cancel();
     _serverController.dispose();
     _tokenController.dispose();
     _nameController.dispose();
@@ -93,6 +111,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           autocorrect: false,
                           obscureText: _obscureServerUrl,
                           validator: DockyardSettings.validateServerUrl,
+                          onChanged: (_) => _scheduleSave(),
                           decoration: InputDecoration(
                             labelText: 'Server URL',
                             hintText: 'https://dockyard.example.com',
@@ -127,7 +146,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           autocorrect: false,
                           enableSuggestions: false,
                           validator: DockyardSettings.validateAdminToken,
-                          onChanged: (_) => setState(() {}),
+                          onChanged: (_) {
+                            setState(() {});
+                            _scheduleSave();
+                          },
                           decoration: InputDecoration(
                             labelText: 'Admin token',
                             hintText: 'DOCKYARD_ADMIN_TOKEN',
@@ -158,6 +180,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   TextFormField(
                     controller: _nameController,
                     textInputAction: TextInputAction.done,
+                    onChanged: (_) => _scheduleSave(),
                     onFieldSubmitted: (_) => _save(),
                     decoration: const InputDecoration(
                       labelText: 'Session name (optional)',
@@ -171,19 +194,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     runSpacing: 10,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      FilledButton.icon(
-                        onPressed: _saving ? null : _save,
-                        icon: _saving
-                            ? const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Icon(Icons.save_rounded, size: 18),
-                        label: const Text('Save settings'),
-                      ),
+                      _AutoSaveStatus(saving: _saving),
                       OutlinedButton.icon(
                         onPressed: _testing ? null : _testConnection,
                         icon: _testing
@@ -309,12 +320,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   Future<void> _setShowServerUrlInMenus(bool value) async {
     setState(() => _showServerUrlInMenus = value);
     if (!mounted) return;
-    final sessionId = ref.read(activeSessionIdProvider);
-    final current = ref.read(sessionSettingsProvider(sessionId));
+    final current = ref.read(sessionSettingsProvider(_sessionId));
     if (current.showServerUrl == value) return;
     await ref
         .read(sessionControllerProvider.notifier)
-        .saveSettings(sessionId, current.copyWith(showServerUrl: value));
+        .saveSettings(_sessionId, current.copyWith(showServerUrl: value));
   }
 
   Future<void> _saveThresholds() async {
@@ -324,7 +334,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final critical = DockyardSettings.parseThreshold(_criticalController.text);
     if (warning == null || critical == null) return;
 
-    final sessionId = ref.read(activeSessionIdProvider);
+    final sessionId = _sessionId;
     final current = ref.read(sessionSettingsProvider(sessionId));
     if (current.warningThreshold == warning &&
         current.criticalThreshold == critical) {
@@ -354,44 +364,70 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     }
   }
 
-  Future<void> _save() async {
-    FocusScope.of(context).unfocus();
-    if (!(_formKey.currentState?.validate() ?? false)) return;
-    if (!(_thresholdFormKey.currentState?.validate() ?? false)) return;
+  void _scheduleSave() {
+    _saveTimer?.cancel();
+    _saveTimer = Timer(_autoSaveDelay, () {
+      _saveTimer = null;
+      unawaited(_save());
+    });
+  }
 
-    final warningThreshold = DockyardSettings.parseThreshold(
-      _warningController.text,
-    )!;
-    final criticalThreshold = DockyardSettings.parseThreshold(
-      _criticalController.text,
-    )!;
+  /// Persists connection edits after the debounce delay.
+  ///
+  /// Invalid input is left alone so the existing connection stays intact while
+  /// the URL or token is still being typed.
+  Future<void> _save({bool updateUi = true}) async {
+    _saveTimer?.cancel();
+    _saveTimer = null;
+    if (!mounted) return;
 
-    setState(() => _saving = true);
+    final session = ref.read(sessionProvider(_sessionId));
+    if (session == null) return;
+
+    final serverUrl = _serverController.text;
+    final adminToken = _tokenController.text.trim();
+    final name = _nameController.text.trim();
+    final urlIsValid = DockyardSettings.validateServerUrl(serverUrl) == null;
+    final tokenIsValid =
+        DockyardSettings.validateAdminToken(adminToken) == null;
+    final canKeepTokenEmpty =
+        adminToken.isEmpty && session.settings.adminToken.isEmpty;
+
+    if (!urlIsValid || (!tokenIsValid && !canKeepTokenEmpty)) {
+      // Keep the last valid connection while the user is still typing, but do
+      // not lose a session rename just because the connection is incomplete.
+      if (name != session.name) {
+        await ref
+            .read(sessionControllerProvider.notifier)
+            .rename(_sessionId, name);
+      }
+      return;
+    }
+
+    final settings = DockyardSettings(
+      serverUrl: serverUrl,
+      adminToken: adminToken,
+      warningThreshold: session.settings.warningThreshold,
+      criticalThreshold: session.settings.criticalThreshold,
+      showServerUrl: _showServerUrlInMenus,
+    ).normalized();
+
+    if (settings.serverUrl == session.settings.serverUrl &&
+        settings.adminToken == session.settings.adminToken &&
+        settings.showServerUrl == session.settings.showServerUrl &&
+        name == session.name) {
+      return;
+    }
+
+    if (updateUi) setState(() => _saving = true);
     try {
-      final sessionId = ref.read(activeSessionIdProvider);
       await ref
           .read(sessionControllerProvider.notifier)
-          .updateSession(
-            sessionId,
-            settings: DockyardSettings(
-              serverUrl: _serverController.text,
-              adminToken: _tokenController.text,
-              warningThreshold: warningThreshold,
-              criticalThreshold: criticalThreshold,
-              showServerUrl: _showServerUrlInMenus,
-            ),
-            name: _nameController.text,
-          );
-      if (!mounted) return;
+          .updateSession(_sessionId, settings: settings, name: name);
+      if (!mounted || !updateUi) return;
       setState(() => _testResult = null);
-      AppSnackBar.show(
-        ScaffoldMessenger.of(context),
-        Theme.of(context),
-        kind: AppSnackKind.success,
-        message: 'Settings saved',
-      );
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted && updateUi) setState(() => _saving = false);
     }
   }
 
@@ -418,7 +454,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           ok: true,
           message:
               'Authenticated with the daemon successfully. '
-              'Save the settings to connect.',
+              'Connection changes are saved automatically.',
         ),
       );
     } catch (error) {
@@ -456,7 +492,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     if (confirmed != true) return;
 
     _tokenController.clear();
-    final sessionId = ref.read(activeSessionIdProvider);
+    final sessionId = _sessionId;
     final settings = ref.read(sessionSettingsProvider(sessionId));
     await ref
         .read(sessionControllerProvider.notifier)
@@ -468,6 +504,48 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       Theme.of(context),
       kind: AppSnackKind.success,
       message: 'Token cleared',
+    );
+  }
+}
+
+class _AutoSaveStatus extends StatelessWidget {
+  const _AutoSaveStatus({required this.saving});
+
+  final bool saving;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = theme.colorScheme.onSurfaceVariant;
+
+    if (saving) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(
+            width: 14,
+            height: 14,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            'Saving…',
+            style: theme.textTheme.bodySmall?.copyWith(color: color),
+          ),
+        ],
+      );
+    }
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.cloud_done_rounded, size: 16, color: color),
+        const SizedBox(width: 6),
+        Text(
+          'Changes save automatically',
+          style: theme.textTheme.bodySmall?.copyWith(color: color),
+        ),
+      ],
     );
   }
 }

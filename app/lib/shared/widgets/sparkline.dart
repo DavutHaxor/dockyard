@@ -55,6 +55,13 @@ class _SparklineState extends State<Sparkline> {
         ? null
         : (widget.formatValue?.call(values[hoveredIndex]) ??
               values[hoveredIndex].toStringAsFixed(2));
+    // Match the app's other popups (tooltips/snackbars): a subtle accent tint
+    // over the surface, an accent outline, and neutral on-surface text.
+    final popupBackground = Color.alphaBlend(
+      scheme.primary.withValues(alpha: 0.12),
+      scheme.surfaceContainerHighest,
+    );
+    final popupText = scheme.onSurface;
 
     return SizedBox(
       height: widget.height,
@@ -112,10 +119,10 @@ class _SparklineState extends State<Sparkline> {
                     child: Center(
                       child: DecoratedBox(
                         decoration: BoxDecoration(
-                          color: scheme.inverseSurface,
+                          color: popupBackground,
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(
-                            color: scheme.outlineVariant.withValues(alpha: 0.7),
+                            color: scheme.primary.withValues(alpha: 0.35),
                           ),
                           boxShadow: [
                             BoxShadow(
@@ -136,13 +143,13 @@ class _SparklineState extends State<Sparkline> {
                               Text(
                                 formatTimestamp(hoveredTimestamp),
                                 style: theme.textTheme.labelSmall?.copyWith(
-                                  color: scheme.onInverseSurface,
+                                  color: popupText.withValues(alpha: 0.7),
                                 ),
                               ),
                               Text(
                                 hoveredValue,
                                 style: theme.textTheme.labelMedium?.copyWith(
-                                  color: scheme.onInverseSurface,
+                                  color: popupText,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),

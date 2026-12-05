@@ -13,7 +13,7 @@ Dockyard is one repository with two deployables and one shared contract:
 dockyard/
 ├── app/                          # Flutter client (Linux desktop first)
 │   ├── lib/
-│   │   ├── main.dart             # entry point; loads SharedPreferences
+│   │   ├── main.dart             # entry point; loads the settings file
 │   │   ├── app.dart              # root widget, Material 3 themes, shell
 │   │   ├── api/generated/        # generated from ../../api (do not edit)
 │   │   ├── core/                 # cross-cutting client infrastructure
@@ -109,9 +109,11 @@ features/*/presentation  ->  core/state  ->  core/network  ->  api/generated
   (Overview, Containers, Logs, Metrics, Settings). The rail expands labels when
   the window is at least 1080 px wide and shows icon labels otherwise.
 - There is intentionally no login route. `SessionController` persists the tab
-  list and each session's server URL/admin token with `shared_preferences`,
-  migrating the pre-multi-session keys into the first tab. The API client trades
-  a session's token for a short-lived JWT and retries once after a `401`.
+  list and each session's server URL/admin token in
+  `$XDG_CONFIG_HOME/dockyard/settings.json` (defaulting to
+  `~/.config/dockyard/settings.json`), migrating both the pre-multi-session
+  keys and the old `shared_preferences` file into the first tab. The API client
+  trades a session's token for a short-lived JWT and retries once after a `401`.
 - API clients, `liveControllerProvider`, section selection, and log providers
   are Riverpod families keyed by session ID. Every session keeps its own
   WebSocket, reconnect backoff, metric window, and container list, so switching

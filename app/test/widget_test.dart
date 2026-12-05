@@ -1,17 +1,15 @@
-import 'dart:convert';
-
 import 'package:dockyard/app.dart';
+import 'package:dockyard/core/config/preferences.dart';
 import 'package:dockyard/core/config/session_controller.dart';
 import 'package:dockyard/features/shell/presentation/session_tabs.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
-String _sessionsJson(List<String> names) => jsonEncode({
-  'active': 'session-0',
-  'sessions': [
+Map<String, Object?> _sessionsConfig(List<String> names) => {
+  ConfigKeys.activeSession: 'session-0',
+  ConfigKeys.sessions: [
     for (var index = 0; index < names.length; index++)
       {
         'id': 'session-$index',
@@ -20,18 +18,17 @@ String _sessionsJson(List<String> names) => jsonEncode({
         'admin_token': '',
       },
   ],
-});
+};
 
 Future<void> _pumpApp(
   WidgetTester tester, {
-  Map<String, Object> preferences = const {},
+  Map<String, Object?> preferences = const {},
 }) async {
-  SharedPreferences.setMockInitialValues(preferences);
-  final prefs = await SharedPreferences.getInstance();
+  final prefs = MemoryPreferences(preferences);
 
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+      overrides: [preferencesProvider.overrideWithValue(prefs)],
       child: const DockyardApp(),
     ),
   );
@@ -230,21 +227,78 @@ void main() {
     expect(appSlider.divisions, 5);
   });
 
-  testWidgets('validates the settings form before saving', (tester) async {
+  testWidgets('auto-saves connection changes after a pause', (tester) async {
     await _pumpApp(tester);
     await tester.tap(_railLabel('Settings'));
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('Save settings'));
+    final container = ProviderScope.containerOf(
+      tester.element(find.text('Server URL')),
+      listen: false,
+    );
+
+    await tester.enterText(
+      find.byType(TextFormField).first,
+      'http://192.168.1.50:8080',
+    );
+    await tester.enterText(
+      find.byType(TextFormField).at(1),
+      '0123456789abcdef',
+    );
+
+    // The debounce keeps the stored connection untouched while typing.
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(
+      container.read(sessionSettingsProvider('default')).serverUrl,
+      isNot('http://192.168.1.50:8080'),
+    );
+
+    await tester.pump(const Duration(milliseconds: 800));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Save settings'));
+
+    final settings = container.read(sessionSettingsProvider('default'));
+    expect(settings.serverUrl, 'http://192.168.1.50:8080');
+    expect(settings.adminToken, '0123456789abcdef');
+  });
+
+  testWidgets('does not save an invalid connection change', (tester) async {
+    await _pumpApp(tester);
+    await tester.tap(_railLabel('Settings'));
+    await tester.pumpAndSettle();
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.text('Server URL')),
+      listen: false,
+    );
+    final original = container
+        .read(sessionSettingsProvider('default'))
+        .serverUrl;
+
+    await tester.enterText(find.byType(TextFormField).first, 'not-a-url');
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+
+    expect(
+      container.read(sessionSettingsProvider('default')).serverUrl,
+      original,
+    );
+  });
+
+  testWidgets('validates the connection form when testing', (tester) async {
+    await _pumpApp(tester);
+    await tester.tap(_railLabel('Settings'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Test connection'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Test connection'));
     await tester.pumpAndSettle();
     expect(find.text('Admin token is required.'), findsOneWidget);
 
     await tester.enterText(find.byType(TextFormField).first, 'not-a-url');
-    await tester.ensureVisible(find.text('Save settings'));
+    await tester.ensureVisible(find.text('Test connection'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Save settings'));
+    await tester.tap(find.text('Test connection'));
     await tester.pumpAndSettle();
     expect(
       find.text('Use a full URL, for example https://dockyard.example.com'),
@@ -304,12 +358,7 @@ void main() {
   testWidgets('switches sessions with ctrl+number and ctrl+tab', (
     tester,
   ) async {
-    await _pumpApp(
-      tester,
-      preferences: {
-        'dockyard.sessions.v2': _sessionsJson(['Alpha', 'Beta']),
-      },
-    );
+    await _pumpApp(tester, preferences: _sessionsConfig(['Alpha', 'Beta']));
 
     expect(find.text('Alpha'), findsOneWidget);
     expect(find.text('Beta'), findsOneWidget);
@@ -369,12 +418,7 @@ void main() {
   });
 
   testWidgets('closes a session tab', (tester) async {
-    await _pumpApp(
-      tester,
-      preferences: {
-        'dockyard.sessions.v2': _sessionsJson(['Alpha', 'Beta']),
-      },
-    );
+    await _pumpApp(tester, preferences: _sessionsConfig(['Alpha', 'Beta']));
 
     expect(find.text('Alpha'), findsOneWidget);
     expect(find.text('Beta'), findsOneWidget);
@@ -389,11 +433,9 @@ void main() {
   testWidgets('shows a scrollbar when session tabs overflow', (tester) async {
     await _pumpApp(
       tester,
-      preferences: {
-        'dockyard.sessions.v2': _sessionsJson([
-          for (var index = 1; index <= 10; index++) 'Session $index',
-        ]),
-      },
+      preferences: _sessionsConfig([
+        for (var index = 1; index <= 10; index++) 'Session $index',
+      ]),
     );
     await tester.pumpAndSettle();
 
@@ -404,12 +446,7 @@ void main() {
   testWidgets('vertically centers session tabs in the tab strip', (
     tester,
   ) async {
-    await _pumpApp(
-      tester,
-      preferences: {
-        'dockyard.sessions.v2': _sessionsJson(['Alpha']),
-      },
-    );
+    await _pumpApp(tester, preferences: _sessionsConfig(['Alpha']));
 
     final strip = tester.getRect(find.byType(SessionTabs));
     final tab = tester.getRect(

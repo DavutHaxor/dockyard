@@ -12,4 +12,4 @@ export 'session_controller.dart'
         sessionControllerProvider,
         sessionProvider,
         sessionSettingsProvider,
-        sharedPreferencesProvider;
+        preferencesProvider;

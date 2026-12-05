@@ -61,22 +61,52 @@ The Linux window starts maximized. Press `F11` to toggle fullscreen, or
   container starts, stops, exits, daemon disconnects, and threshold crossings.
 - **Alerts**: currently stopped containers plus threshold-crossing history,
   retained until dismissed.
-- **Settings**: server URL and admin token form with validation, a live
-  connection status card, test-connection action, token clearing, and an
-  appearance section with full-width app/accent color boxes, black, and
-  per-row intensity sliders applied app-wide.
+- **Settings**: server URL and admin token form with validation that saves
+  automatically after a short pause in typing, a live connection status card,
+  test-connection action, token clearing, and an appearance section with
+  full-width app/accent color boxes, black, and per-row intensity sliders
+  applied app-wide.
 - Data arrives over `GET /api/v1/ws`; REST is used for snapshots, container
   actions, and log streams.
 
-The admin token is currently stored in local `shared_preferences` and obscured
-in the form. Moving it to the OS keyring is tracked as a follow-up; use a
-dedicated strong token and a trusted network or TLS reverse proxy.
+The admin token is stored in the local settings file
+(`~/.config/dockyard/settings.json`, or `$XDG_CONFIG_HOME/dockyard/settings.json`
+when set) and obscured in the form. Moving it to the OS keyring is tracked as a
+follow-up; use a dedicated strong token and a trusted network or TLS reverse
+proxy.
+
+The file is pretty-printed JSON with named sections, so it can be inspected or
+edited by hand:
+
+```json
+{
+  "version": 1,
+  "activeSession": "default",
+  "sessions": [
+    {
+      "id": "default",
+      "name": "Home lab",
+      "server_url": "https://dockyard.example.com",
+      "admin_token": "…",
+      "warning_threshold": 75.0,
+      "critical_threshold": 90.0,
+      "show_server_url": false
+    }
+  ],
+  "theme": {
+    "background": "blue",
+    "accent": "amber",
+    "backgroundIntensity": 0.05,
+    "accentIntensity": 1.0
+  }
+}
+```
 
 ## Structure
 
 ```
 lib/
-├── main.dart                    entry point; loads SharedPreferences
+├── main.dart                    entry point; loads the settings file
 ├── app.dart                     MaterialApp, Material 3 themes, shell
 ├── api/generated/               reserved for generated API models
 ├── core/
@@ -99,8 +129,9 @@ lib/
 ```
 
 State management is Riverpod 2 (`flutter_riverpod`). `SessionController` owns the
-tab list and persists it to `SharedPreferences`, migrating the old single-server
-keys into the first session. The API client, live WebSocket controller, section
+tab list and persists it to `$XDG_CONFIG_HOME/dockyard/settings.json` (default
+`~/.config/dockyard/settings.json`), migrating the old single-server keys into
+the first session. The API client, live WebSocket controller, section
 selection, and log selection/stream are all provider families keyed by session
 ID, so every tab keeps its own connection and state. Hand-written models mirror
 `../api/openapi.yaml`.

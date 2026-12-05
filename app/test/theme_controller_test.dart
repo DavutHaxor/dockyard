@@ -1,16 +1,15 @@
+import 'package:dockyard/core/config/preferences.dart';
 import 'package:dockyard/core/theme/app_theme.dart';
 import 'package:dockyard/core/theme/theme_controller.dart';
 import 'package:dockyard/core/theme/theme_settings.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('defaults to a blue background and accent', () async {
-    SharedPreferences.setMockInitialValues({});
-    final preferences = await SharedPreferences.getInstance();
+    final preferences = MemoryPreferences();
     final controller = ThemeController(preferences);
     addTearDown(controller.dispose);
 
@@ -27,8 +26,7 @@ void main() {
   });
 
   test('persists the selected colors and intensities', () async {
-    SharedPreferences.setMockInitialValues({});
-    final preferences = await SharedPreferences.getInstance();
+    final preferences = MemoryPreferences();
     final controller = ThemeController(preferences);
     addTearDown(controller.dispose);
 
@@ -53,8 +51,7 @@ void main() {
   });
 
   test('quantizes intensities to the slider stops', () async {
-    SharedPreferences.setMockInitialValues({});
-    final preferences = await SharedPreferences.getInstance();
+    final preferences = MemoryPreferences();
     final controller = ThemeController(preferences);
     addTearDown(controller.dispose);
 
@@ -66,8 +63,7 @@ void main() {
   });
 
   test('clamps intensities to the supported range', () async {
-    SharedPreferences.setMockInitialValues({});
-    final preferences = await SharedPreferences.getInstance();
+    final preferences = MemoryPreferences();
     final controller = ThemeController(preferences);
     addTearDown(controller.dispose);
 
@@ -79,8 +75,7 @@ void main() {
   });
 
   test('neutral app backgrounds can reach full black and white', () async {
-    SharedPreferences.setMockInitialValues({});
-    final preferences = await SharedPreferences.getInstance();
+    final preferences = MemoryPreferences();
     final controller = ThemeController(preferences);
     addTearDown(controller.dispose);
 
@@ -104,8 +99,7 @@ void main() {
   });
 
   test('white app background uses a 60%-to-100% intensity range', () async {
-    SharedPreferences.setMockInitialValues({});
-    final preferences = await SharedPreferences.getInstance();
+    final preferences = MemoryPreferences();
     final controller = ThemeController(preferences);
     addTearDown(controller.dispose);
 
@@ -119,8 +113,7 @@ void main() {
   });
 
   test('black on black and white on white selections are rejected', () async {
-    SharedPreferences.setMockInitialValues({});
-    final preferences = await SharedPreferences.getInstance();
+    final preferences = MemoryPreferences();
     final controller = ThemeController(preferences);
     addTearDown(controller.dispose);
 
@@ -142,10 +135,9 @@ void main() {
   });
 
   test('falls back to defaults when stored ids are unknown', () async {
-    SharedPreferences.setMockInitialValues({
+    final preferences = MemoryPreferences({
       'dockyard.theme.v1': '{"background":"missing","accent":"missing"}',
     });
-    final preferences = await SharedPreferences.getInstance();
     final controller = ThemeController(preferences);
     addTearDown(controller.dispose);
 

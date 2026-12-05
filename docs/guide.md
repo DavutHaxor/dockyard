@@ -18,9 +18,10 @@ fvm flutter run -d linux
 
 On first launch, open **Settings** in the left rail and enter the daemon URL
 (for example `https://dockyard.example.com`, or `http://127.0.0.1:8080` for a
-local daemon) and the admin token. Choose **Test
-connection** or **Save settings**. The session and live WebSocket connection
-run in the background.
+local daemon) and the admin token. Connection edits are saved automatically
+after a short pause in typing, so the live WebSocket is not restarted for every
+keystroke; **Test connection** verifies the current values. The session and
+live WebSocket connection run in the background.
 
 To monitor more than one daemon, press **+** just after the last session tab.
 Leave the URL and token blank to create an empty session, then fill it in from
