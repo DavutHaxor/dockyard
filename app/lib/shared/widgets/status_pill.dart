@@ -38,7 +38,7 @@ class StatusPill extends StatelessWidget {
 
     final pill = Container(
       padding: compact
-          ? const EdgeInsets.all(9)
+          ? const EdgeInsets.symmetric(horizontal: 5, vertical: 6)
           : const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.10),
@@ -53,20 +53,24 @@ class StatusPill extends StatelessWidget {
             height: 8,
             decoration: BoxDecoration(color: color, shape: BoxShape.circle),
           ),
-          if (!compact) ...[
-            const SizedBox(width: 7),
-            Text(
-              label,
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: color,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style:
+                (compact
+                        ? theme.textTheme.labelSmall
+                        : theme.textTheme.labelMedium)
+                    ?.copyWith(color: color, fontWeight: FontWeight.w600),
+          ),
         ],
       ),
     );
 
-    return compact ? Tooltip(message: label, child: pill) : pill;
+    return compact
+        ? Tooltip(
+            message: label,
+            child: FittedBox(fit: BoxFit.scaleDown, child: pill),
+          )
+        : pill;
   }
 }

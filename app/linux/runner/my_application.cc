@@ -71,6 +71,19 @@ static void my_application_activate(GApplication* application) {
 #endif
   if (use_header_bar) {
     GtkHeaderBar* header_bar = GTK_HEADER_BAR(gtk_header_bar_new());
+    GtkCssProvider* css_provider = gtk_css_provider_new();
+    GError* css_error = nullptr;
+    if (!gtk_css_provider_load_from_data(
+            css_provider, "headerbar { border: none; box-shadow: none; }", -1,
+            &css_error)) {
+      g_warning("Failed to remove header bar border: %s", css_error->message);
+      g_clear_error(&css_error);
+    }
+    gtk_style_context_add_provider(
+        gtk_widget_get_style_context(GTK_WIDGET(header_bar)),
+        GTK_STYLE_PROVIDER(css_provider),
+        GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+    g_object_unref(css_provider);
     gtk_widget_show(GTK_WIDGET(header_bar));
     gtk_header_bar_set_title(header_bar, "Dockyard");
     gtk_header_bar_set_show_close_button(header_bar, TRUE);

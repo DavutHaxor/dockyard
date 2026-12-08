@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/config/session_controller.dart';
 import '../../../core/state/live_controller.dart';
+import '../../../core/state/live_state.dart';
 import '../../../core/state/navigation.dart';
 import '../../../shared/widgets/status_pill.dart';
 import '../../containers/presentation/containers_page.dart';
@@ -433,6 +434,9 @@ class _RailStatus extends ConsumerWidget {
     final status = ref.watch(
       liveControllerProvider(sessionId).select((state) => state.status),
     );
+    if (status != LiveStatus.disabled && status != LiveStatus.connecting) {
+      return const SizedBox.shrink();
+    }
 
     return StatusPill(status: status, compact: !extended);
   }

@@ -112,7 +112,6 @@ class OverviewPage extends ConsumerWidget {
               warningThreshold: settings.warningThreshold,
               criticalThreshold: settings.criticalThreshold,
             ),
-            const SizedBox(height: 20),
             const _SectionHeader(title: 'Live metrics'),
             const SizedBox(height: 12),
             _MetricGrid(sample: latest, live: live),
@@ -187,26 +186,23 @@ class _HealthBanner extends StatelessWidget {
       warningThreshold: warningThreshold,
       criticalThreshold: criticalThreshold,
     );
-
-    final (color, icon, title) = switch (health.level) {
-      HostHealth.healthy => (
-        scheme.primary,
-        Icons.check_circle_rounded,
-        'All systems healthy',
-      ),
-      HostHealth.warning => (
-        theme.brightness == Brightness.dark
+    late final Color color;
+    late final IconData icon;
+    late final String title;
+    switch (health.level) {
+      case HostHealth.healthy:
+        return const SizedBox.shrink();
+      case HostHealth.warning:
+        color = theme.brightness == Brightness.dark
             ? Colors.orange.shade300
-            : Colors.orange.shade800,
-        Icons.warning_amber_rounded,
-        'Some systems need attention',
-      ),
-      HostHealth.critical => (
-        scheme.error,
-        Icons.error_rounded,
-        'Critical resource usage',
-      ),
-    };
+            : Colors.orange.shade800;
+        icon = Icons.warning_amber_rounded;
+        title = 'Some systems need attention';
+      case HostHealth.critical:
+        color = scheme.error;
+        icon = Icons.error_rounded;
+        title = 'Critical resource usage';
+    }
 
     final detail = health.reasons.isEmpty
         ? 'CPU, memory, and disk are within normal ranges.'
@@ -214,6 +210,7 @@ class _HealthBanner extends StatelessWidget {
 
     return Container(
       width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 20),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.10),

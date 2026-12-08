@@ -9,6 +9,7 @@ import 'package:dockyard/core/state/live_state.dart';
 import 'package:dockyard/features/shell/presentation/session_tabs.dart';
 import 'package:dockyard/features/processes/presentation/processes_page.dart';
 import 'package:dockyard/shared/widgets/page_scaffold.dart';
+import 'package:dockyard/shared/widgets/status_pill.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -52,6 +53,22 @@ Finder _railLabel(String label) {
 }
 
 void main() {
+  testWidgets('compact live status pill displays its label', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Center(
+          child: SizedBox(
+            width: 56,
+            child: StatusPill(status: LiveStatus.live, compact: true),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Live'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('renders a vertical rail with all sections', (tester) async {
     await _pumpApp(tester);
 
