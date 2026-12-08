@@ -4,6 +4,7 @@ enum AppSection {
   overview,
   containers,
   logs,
+  processes,
   metrics,
   events,
   alerts,

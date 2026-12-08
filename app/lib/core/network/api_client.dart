@@ -7,6 +7,7 @@ import '../config/settings.dart';
 import '../models/container.dart';
 import '../models/container_log_line.dart';
 import '../models/container_stats.dart';
+import '../models/host_process.dart';
 import '../models/metrics_sample.dart';
 import 'api_exception.dart';
 
@@ -97,6 +98,16 @@ class ApiClient {
     return raw
         .whereType<Map<String, dynamic>>()
         .map(ContainerStats.fromJson)
+        .toList(growable: false);
+  }
+
+  Future<List<HostProcess>> listProcesses() async {
+    final body = await _getJson('/api/v1/processes');
+    final raw = body['processes'];
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map<String, dynamic>>()
+        .map(HostProcess.fromJson)
         .toList(growable: false);
   }
 

@@ -12,6 +12,7 @@ import '../models/activity.dart';
 import '../models/container.dart';
 import '../models/container_stats.dart';
 import '../models/container_stats_sample.dart';
+import '../models/host_process.dart';
 import '../models/metrics_sample.dart';
 import '../network/api_client.dart';
 import '../network/api_exception.dart';
@@ -119,6 +120,12 @@ class LiveController extends StateNotifier<LiveState> {
       } on ApiException {
         // The WebSocket remains the source of live stats.
       }
+      List<HostProcess>? processes;
+      try {
+        processes = await _api.listProcesses();
+      } on ApiException {
+        // The WebSocket remains the source of live process data.
+      }
       if (_disposed) return;
 
       final isLive = state.status == LiveStatus.live;
@@ -134,6 +141,7 @@ class LiveController extends StateNotifier<LiveState> {
                   current.containerStatsHistory,
                   stats,
                 ),
+          processes: processes ?? current.processes,
           lastUpdated: DateTime.now(),
           clearMessage: isLive,
         ),
@@ -259,6 +267,8 @@ class LiveController extends StateNotifier<LiveState> {
         _applyContainers(data);
       } else if (type == 'container_stats') {
         _applyContainerStats(data);
+      } else if (type == 'processes') {
+        _applyProcesses(data);
       } else if (type == 'container_event' && data is Map<String, dynamic>) {
         final event = ActivityEvent.fromContainerJson(data);
         if (event != null) {
@@ -301,6 +311,7 @@ class LiveController extends StateNotifier<LiveState> {
     }
 
     final containerStats = _parseContainerStats(map['container_stats']);
+    final processes = _parseProcesses(map['processes']);
     final alerts = history.isEmpty
         ? <ThresholdAlert>[]
         : _thresholdTracker.evaluate(history.last);
@@ -317,6 +328,7 @@ class LiveController extends StateNotifier<LiveState> {
           current.containerStatsHistory,
           containerStats,
         ),
+        processes: processes,
         events: _appendEvents(current.events, _eventsForAlerts(alerts)),
         alerts: _appendAlerts(current.alerts, alerts),
         lastUpdated: DateTime.now(),
@@ -414,6 +426,20 @@ class LiveController extends StateNotifier<LiveState> {
     );
   }
 
+  void _applyProcesses(dynamic data) {
+    _attempt = 0;
+    final processes = _parseProcesses(data);
+    _update(
+      (current) => current.copyWith(
+        configured: true,
+        status: LiveStatus.live,
+        clearMessage: true,
+        processes: processes,
+        lastUpdated: DateTime.now(),
+      ),
+    );
+  }
+
   List<DockerContainer> _parseContainers(dynamic raw) {
     if (raw is! List) return const [];
     return raw
@@ -437,6 +463,20 @@ class LiveController extends StateNotifier<LiveState> {
       }
     }
     return Map.unmodifiable(stats);
+  }
+
+  List<HostProcess> _parseProcesses(dynamic raw) {
+    if (raw is! List) return const [];
+    final processes = <HostProcess>[];
+    for (final item in raw) {
+      if (item is! Map<String, dynamic>) continue;
+      try {
+        processes.add(HostProcess.fromJson(item));
+      } catch (error) {
+        debugPrint('Dockyard process ignored: $error');
+      }
+    }
+    return List.unmodifiable(processes);
   }
 
   Map<String, ContainerStats> _statsById(Iterable<ContainerStats> stats) =>

@@ -2,7 +2,12 @@ import 'package:dockyard/app.dart';
 import 'package:dockyard/core/config/preferences.dart';
 import 'package:dockyard/core/config/session_controller.dart';
 import 'package:dockyard/core/config/settings.dart';
+import 'package:dockyard/core/models/host_process.dart';
+import 'package:dockyard/core/network/api_client.dart';
+import 'package:dockyard/core/state/live_controller.dart';
+import 'package:dockyard/core/state/live_state.dart';
 import 'package:dockyard/features/shell/presentation/session_tabs.dart';
+import 'package:dockyard/features/processes/presentation/processes_page.dart';
 import 'package:dockyard/shared/widgets/page_scaffold.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -39,10 +44,12 @@ Future<MemoryPreferences> _pumpApp(
   return prefs;
 }
 
-Finder _railLabel(String label) => find.descendant(
-  of: find.byType(NavigationRail),
-  matching: find.text(label),
-);
+Finder _railLabel(String label) {
+  final rail = find.byType(NavigationRail);
+  final tooltip = find.descendant(of: rail, matching: find.byTooltip(label));
+  if (tooltip.evaluate().isNotEmpty) return tooltip;
+  return find.descendant(of: rail, matching: find.text(label));
+}
 
 void main() {
   testWidgets('renders a vertical rail with all sections', (tester) async {
@@ -50,10 +57,11 @@ void main() {
 
     final rail = tester.widget<NavigationRail>(find.byType(NavigationRail));
     expect(rail.selectedIndex, 0);
-    expect(rail.destinations, hasLength(7));
+    expect(rail.destinations, hasLength(8));
     expect(_railLabel('Overview'), findsOneWidget);
     expect(_railLabel('Containers'), findsOneWidget);
     expect(_railLabel('Logs'), findsOneWidget);
+    expect(_railLabel('Processes'), findsOneWidget);
     expect(_railLabel('Metrics'), findsOneWidget);
     expect(_railLabel('Events'), findsOneWidget);
     expect(_railLabel('Alerts'), findsOneWidget);
@@ -72,7 +80,7 @@ void main() {
 
     expect(
       tester.widget<NavigationRail>(find.byType(NavigationRail)).selectedIndex,
-      6,
+      7,
     );
     expect(find.text('Daemon connection'), findsOneWidget);
     expect(find.text('Server URL'), findsOneWidget);
@@ -121,6 +129,73 @@ void main() {
       1,
     );
     expect(find.text('No daemon configured'), findsOneWidget);
+  });
+
+  testWidgets('opens the Processes menu', (tester) async {
+    await _pumpApp(tester);
+
+    await tester.tap(_railLabel('Processes'));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.widget<NavigationRail>(find.byType(NavigationRail)).selectedIndex,
+      3,
+    );
+    expect(find.text('No daemon configured'), findsOneWidget);
+    expect(
+      find.text(
+        'Connect to your daemon to view processes running on the host.',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('shows host process details in the process table', (
+    tester,
+  ) async {
+    const sessionId = 'process-session';
+    final settings = DockyardSettings(
+      serverUrl: 'http://daemon.test:8080',
+      adminToken: '0123456789abcdef',
+    );
+    final api = ApiClient(settings: settings);
+    addTearDown(api.close);
+    final controller = LiveController(api, settings)
+      ..state = const LiveState(
+        configured: true,
+        status: LiveStatus.live,
+        processes: [
+          HostProcess(
+            pid: 42,
+            user: 'dockyard',
+            command: 'worker --serve',
+            runtimeSeconds: 123.5,
+            cpuPercent: 17.25,
+            memoryBytes: 1048576,
+            memoryPercent: 0.1,
+          ),
+        ],
+      );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          activeSessionIdProvider.overrideWithValue(sessionId),
+          activeSettingsProvider.overrideWithValue(settings),
+          liveControllerProvider(sessionId).overrideWith((ref) => controller),
+        ],
+        child: const MaterialApp(home: Scaffold(body: ProcessesPage())),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('42'), findsOneWidget);
+    expect(find.text('dockyard'), findsOneWidget);
+    expect(find.text('worker --serve'), findsOneWidget);
+    expect(find.text('2m'), findsOneWidget);
+    expect(find.text('17%'), findsOneWidget);
+    expect(find.text('1.0 MB'), findsOneWidget);
+    expect(find.text('0.1%'), findsOneWidget);
   });
 
   testWidgets('scrolls Settings over blank horizontal space', (tester) async {

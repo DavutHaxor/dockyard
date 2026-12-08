@@ -1,6 +1,7 @@
 import 'package:dockyard/core/models/container.dart';
 import 'package:dockyard/core/models/container_log_line.dart';
 import 'package:dockyard/core/models/container_stats.dart';
+import 'package:dockyard/core/models/host_process.dart';
 import 'package:dockyard/core/models/metrics_sample.dart';
 import 'package:dockyard/core/state/live_state.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -125,6 +126,40 @@ void main() {
       expect(stats.networkRxBytesPerSecond, 0);
       expect(stats.networkTxBytesPerSecond, 0);
       expect(stats.pids, 0);
+    });
+  });
+
+  group('HostProcess', () {
+    test('parses process resource details', () {
+      final process = HostProcess.fromJson({
+        'pid': 42,
+        'user': 'dockyard',
+        'command': '/usr/bin/worker --serve',
+        'runtime_seconds': 123.5,
+        'cpu_percent': 17.25,
+        'memory_bytes': 1048576,
+        'memory_percent': 0.1,
+      });
+
+      expect(process.pid, 42);
+      expect(process.user, 'dockyard');
+      expect(process.command, '/usr/bin/worker --serve');
+      expect(process.runtimeSeconds, 123.5);
+      expect(process.cpuPercent, 17.25);
+      expect(process.memoryBytes, 1048576);
+      expect(process.memoryPercent, 0.1);
+    });
+
+    test('defaults missing fields defensively', () {
+      final process = HostProcess.fromJson(const {});
+
+      expect(process.pid, 0);
+      expect(process.user, isEmpty);
+      expect(process.command, isEmpty);
+      expect(process.runtimeSeconds, 0);
+      expect(process.cpuPercent, 0);
+      expect(process.memoryBytes, 0);
+      expect(process.memoryPercent, 0);
     });
   });
 

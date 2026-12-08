@@ -2,6 +2,7 @@ import '../models/container.dart';
 import '../models/container_stats.dart';
 import '../models/container_stats_sample.dart';
 import '../models/activity.dart';
+import '../models/host_process.dart';
 import '../models/metrics_sample.dart';
 
 enum LiveStatus { disabled, connecting, live, reconnecting, error }
@@ -15,6 +16,7 @@ class LiveState {
     this.containers = const [],
     this.containerStats = const {},
     this.containerStatsHistory = const [],
+    this.processes = const [],
     this.events = const [],
     this.alerts = const [],
     this.pendingActions = const {},
@@ -28,6 +30,7 @@ class LiveState {
   final List<DockerContainer> containers;
   final Map<String, ContainerStats> containerStats;
   final List<ContainerStatsSample> containerStatsHistory;
+  final List<HostProcess> processes;
   final List<ActivityEvent> events;
   final List<ThresholdAlert> alerts;
   final Set<String> pendingActions;
@@ -58,6 +61,7 @@ class LiveState {
     List<DockerContainer>? containers,
     Map<String, ContainerStats>? containerStats,
     List<ContainerStatsSample>? containerStatsHistory,
+    List<HostProcess>? processes,
     List<ActivityEvent>? events,
     List<ThresholdAlert>? alerts,
     Set<String>? pendingActions,
@@ -70,6 +74,7 @@ class LiveState {
     containers: containers ?? this.containers,
     containerStats: containerStats ?? this.containerStats,
     containerStatsHistory: containerStatsHistory ?? this.containerStatsHistory,
+    processes: processes ?? this.processes,
     events: events ?? this.events,
     alerts: alerts ?? this.alerts,
     pendingActions: pendingActions ?? this.pendingActions,

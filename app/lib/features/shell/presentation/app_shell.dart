@@ -12,6 +12,7 @@ import '../../events/presentation/events_page.dart';
 import '../../logs/presentation/logs_page.dart';
 import '../../metrics/presentation/metrics_page.dart';
 import '../../overview/presentation/overview_page.dart';
+import '../../processes/presentation/processes_page.dart';
 import '../../settings/presentation/settings_page.dart';
 import 'session_tabs.dart';
 
@@ -128,6 +129,7 @@ class _SessionShell extends ConsumerWidget {
     OverviewPage(),
     ContainersPage(),
     LogsPage(),
+    ProcessesPage(),
     MetricsPage(),
     EventsPage(),
     AlertsPage(),
@@ -142,6 +144,7 @@ class _SessionShell extends ConsumerWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final extended = constraints.maxWidth >= 1080;
+        final showLabels = constraints.maxHeight >= 760;
         return Row(
           children: [
             NavigationRail(
@@ -150,7 +153,9 @@ class _SessionShell extends ConsumerWidget {
               selectedIndex: section.index,
               labelType: extended
                   ? NavigationRailLabelType.none
-                  : NavigationRailLabelType.all,
+                  : showLabels
+                  ? NavigationRailLabelType.all
+                  : NavigationRailLabelType.none,
               leading: Padding(
                 padding: EdgeInsets.fromLTRB(12, 4, 12, extended ? 4 : 6),
                 child: _Brand(extended: extended),
@@ -165,41 +170,46 @@ class _SessionShell extends ConsumerWidget {
                 ref.read(selectedSectionProvider(sessionId).notifier).state =
                     AppSection.values[index];
               },
-              destinations: const [
-                NavigationRailDestination(
-                  icon: Icon(Icons.space_dashboard_outlined),
-                  selectedIcon: Icon(Icons.space_dashboard_rounded),
-                  label: Text('Overview'),
+              destinations: [
+                _navigationDestination(
+                  'Overview',
+                  Icons.space_dashboard_outlined,
+                  Icons.space_dashboard_rounded,
                 ),
-                NavigationRailDestination(
-                  icon: Icon(Icons.inventory_2_outlined),
-                  selectedIcon: Icon(Icons.inventory_2_rounded),
-                  label: Text('Containers'),
+                _navigationDestination(
+                  'Containers',
+                  Icons.inventory_2_outlined,
+                  Icons.inventory_2_rounded,
                 ),
-                NavigationRailDestination(
-                  icon: Icon(Icons.terminal_outlined),
-                  selectedIcon: Icon(Icons.terminal_rounded),
-                  label: Text('Logs'),
+                _navigationDestination(
+                  'Logs',
+                  Icons.terminal_outlined,
+                  Icons.terminal_rounded,
                 ),
-                NavigationRailDestination(
-                  icon: Icon(Icons.insights_outlined),
-                  selectedIcon: Icon(Icons.insights_rounded),
-                  label: Text('Metrics'),
+                _navigationDestination(
+                  'Processes',
+                  Icons.memory_outlined,
+                  Icons.memory_rounded,
                 ),
-                NavigationRailDestination(
-                  icon: Icon(Icons.event_note_outlined),
-                  selectedIcon: Icon(Icons.event_note_rounded),
-                  label: Text('Events'),
+                _navigationDestination(
+                  'Metrics',
+                  Icons.insights_outlined,
+                  Icons.insights_rounded,
                 ),
-                NavigationRailDestination(
-                  icon: Icon(Icons.notifications_none_rounded),
-                  selectedIcon: Icon(Icons.notifications_active_rounded),
-                  label: Text('Alerts'),
+                _navigationDestination(
+                  'Events',
+                  Icons.event_note_outlined,
+                  Icons.event_note_rounded,
                 ),
-                NavigationRailDestination(
-                  icon: Icon(Icons.tune_outlined),
-                  selectedIcon: Icon(Icons.tune_rounded),
-                  label: Text('Settings'),
+                _navigationDestination(
+                  'Alerts',
+                  Icons.notifications_none_rounded,
+                  Icons.notifications_active_rounded,
+                ),
+                _navigationDestination(
+                  'Settings',
+                  Icons.tune_outlined,
+                  Icons.tune_rounded,
                 ),
               ],
             ),
@@ -236,6 +246,16 @@ class _SessionShell extends ConsumerWidget {
     );
   }
 }
+
+NavigationRailDestination _navigationDestination(
+  String label,
+  IconData icon,
+  IconData selectedIcon,
+) => NavigationRailDestination(
+  icon: Tooltip(message: label, child: Icon(icon)),
+  selectedIcon: Tooltip(message: label, child: Icon(selectedIcon)),
+  label: Text(label),
+);
 
 class _Brand extends StatelessWidget {
   const _Brand({required this.extended});

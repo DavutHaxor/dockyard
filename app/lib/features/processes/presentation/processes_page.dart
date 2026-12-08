@@ -1,0 +1,503 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/config/session_controller.dart';
+import '../../../core/models/host_process.dart';
+import '../../../core/state/live_controller.dart';
+import '../../../core/state/live_state.dart';
+import '../../../core/state/navigation.dart';
+import '../../../core/utils/formatters.dart';
+import '../../../shared/widgets/app_snack_bar.dart';
+import '../../../shared/widgets/connection_banner.dart';
+import '../../../shared/widgets/empty_state.dart';
+import '../../../shared/widgets/page_scaffold.dart';
+
+enum _ProcessSort {
+  cpu('CPU'),
+  memory('Memory'),
+  runtime('Runtime'),
+  pid('PID'),
+  user('User');
+
+  const _ProcessSort(this.label);
+
+  final String label;
+}
+
+class ProcessesPage extends ConsumerStatefulWidget {
+  const ProcessesPage({super.key});
+
+  @override
+  ConsumerState<ProcessesPage> createState() => _ProcessesPageState();
+}
+
+class _ProcessesPageState extends ConsumerState<ProcessesPage> {
+  final _search = TextEditingController();
+  _ProcessSort _sort = _ProcessSort.cpu;
+  bool _refreshing = false;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sessionId = ref.watch(activeSessionIdProvider);
+    final settings = ref.watch(activeSettingsProvider);
+
+    if (!settings.isConfigured) {
+      return PageScaffold(
+        title: 'Processes',
+        subtitle: 'Inspect host process CPU and memory usage.',
+        child: EmptyState(
+          icon: Icons.memory_rounded,
+          title: 'No daemon configured',
+          message:
+              'Connect to your daemon to view processes running on the host.',
+          action: FilledButton.icon(
+            onPressed: () =>
+                ref.read(selectedSectionProvider(sessionId).notifier).state =
+                    AppSection.settings,
+            icon: const Icon(Icons.tune_rounded),
+            label: const Text('Open settings'),
+          ),
+        ),
+      );
+    }
+
+    final live = ref.watch(liveControllerProvider(sessionId));
+    final visibleProcesses = _filterAndSort(live.processes);
+    final showBanner =
+        live.status == LiveStatus.error ||
+        live.status == LiveStatus.reconnecting;
+
+    return PageScaffold(
+      title: 'Processes',
+      subtitle: _search.text.trim().isEmpty
+          ? '${live.processes.length} processes on ${settings.endpointLabel}'
+          : '${visibleProcesses.length} of ${live.processes.length} processes',
+      actions: [
+        IconButton(
+          tooltip: 'Refresh processes',
+          onPressed: _refreshing ? null : () => _refresh(context, sessionId),
+          icon: _refreshing
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.refresh_rounded),
+        ),
+      ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (showBanner)
+            ConnectionBanner(
+              status: live.status,
+              message: live.message,
+              onRetry: ref
+                  .read(liveControllerProvider(sessionId).notifier)
+                  .retry,
+            ),
+          _ProcessControls(
+            controller: _search,
+            sort: _sort,
+            onSearchChanged: (_) => setState(() {}),
+            onClearSearch: () {
+              _search.clear();
+              setState(() {});
+            },
+            onSortChanged: (sort) => setState(() => _sort = sort),
+          ),
+          const SizedBox(height: 14),
+          Expanded(
+            child: visibleProcesses.isEmpty
+                ? _emptyProcesses(
+                    sessionId: sessionId,
+                    live: live,
+                    searching: _search.text.trim().isNotEmpty,
+                  )
+                : _ProcessTable(processes: visibleProcesses),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<HostProcess> _filterAndSort(List<HostProcess> processes) {
+    final query = _search.text.trim().toLowerCase();
+    final result = processes.where((process) {
+      if (query.isEmpty) return true;
+      return process.pid.toString().contains(query) ||
+          process.user.toLowerCase().contains(query) ||
+          process.command.toLowerCase().contains(query);
+    }).toList();
+
+    result.sort((a, b) {
+      final comparison = switch (_sort) {
+        _ProcessSort.cpu => b.cpuPercent.compareTo(a.cpuPercent),
+        _ProcessSort.memory => b.memoryBytes.compareTo(a.memoryBytes),
+        _ProcessSort.runtime => b.runtimeSeconds.compareTo(a.runtimeSeconds),
+        _ProcessSort.pid => a.pid.compareTo(b.pid),
+        _ProcessSort.user => a.user.toLowerCase().compareTo(
+          b.user.toLowerCase(),
+        ),
+      };
+      return comparison != 0 ? comparison : a.pid.compareTo(b.pid);
+    });
+
+    return result;
+  }
+
+  Widget _emptyProcesses({
+    required String sessionId,
+    required LiveState live,
+    required bool searching,
+  }) {
+    if (searching) {
+      return EmptyState(
+        icon: Icons.search_off_rounded,
+        title: 'No matching processes',
+        message: 'Try a different PID, user, or command.',
+        action: TextButton(
+          onPressed: () {
+            _search.clear();
+            setState(() {});
+          },
+          child: const Text('Clear search'),
+        ),
+      );
+    }
+
+    if (live.status == LiveStatus.error ||
+        live.status == LiveStatus.reconnecting) {
+      return EmptyState(
+        icon: Icons.memory_rounded,
+        title: 'Waiting for process data',
+        message:
+            live.message ??
+            'The daemon will send a process list when it reconnects.',
+        action: OutlinedButton.icon(
+          onPressed: ref.read(liveControllerProvider(sessionId).notifier).retry,
+          icon: const Icon(Icons.sync_rounded),
+          label: const Text('Reconnect'),
+        ),
+      );
+    }
+
+    if (live.status == LiveStatus.connecting) {
+      return const Center(
+        child: SizedBox(
+          width: 28,
+          height: 28,
+          child: CircularProgressIndicator(strokeWidth: 2.5),
+        ),
+      );
+    }
+
+    return const EmptyState(
+      icon: Icons.memory_rounded,
+      title: 'Waiting for process data',
+      message: 'The daemon has not sent a process snapshot yet.',
+    );
+  }
+
+  Future<void> _refresh(BuildContext context, String sessionId) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final theme = Theme.of(context);
+    setState(() => _refreshing = true);
+    try {
+      await ref.read(liveControllerProvider(sessionId).notifier).refresh();
+    } catch (_) {
+      if (!mounted) return;
+      AppSnackBar.show(
+        messenger,
+        theme,
+        kind: AppSnackKind.error,
+        message: 'Couldn’t refresh processes',
+      );
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
+  }
+}
+
+class _ProcessControls extends StatelessWidget {
+  const _ProcessControls({
+    required this.controller,
+    required this.sort,
+    required this.onSearchChanged,
+    required this.onClearSearch,
+    required this.onSortChanged,
+  });
+
+  final TextEditingController controller;
+  final _ProcessSort sort;
+  final ValueChanged<String> onSearchChanged;
+  final VoidCallback onClearSearch;
+  final ValueChanged<_ProcessSort> onSortChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
+    return Row(
+      children: [
+        Expanded(
+          child: TextField(
+            controller: controller,
+            onChanged: onSearchChanged,
+            decoration: InputDecoration(
+              hintText: 'Search PID, user, or command',
+              prefixIcon: const Icon(Icons.search_rounded),
+              suffixIcon: controller.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Clear search',
+                      onPressed: onClearSearch,
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+              isDense: true,
+              filled: true,
+              fillColor: scheme.surfaceContainerLow,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide.none,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        PopupMenuButton<_ProcessSort>(
+          tooltip: 'Sort processes',
+          onSelected: onSortChanged,
+          itemBuilder: (context) => [
+            for (final option in _ProcessSort.values)
+              PopupMenuItem(value: option, child: Text(option.label)),
+          ],
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border.all(color: scheme.outlineVariant),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.sort_rounded, size: 18),
+                  const SizedBox(width: 8),
+                  Text(sort.label),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ProcessTable extends StatelessWidget {
+  const _ProcessTable({required this.processes});
+
+  final List<HostProcess> processes;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth < 720 ? 720.0 : constraints.maxWidth;
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: SizedBox(
+            width: width,
+            child: Card(
+              margin: EdgeInsets.zero,
+              elevation: 0,
+              clipBehavior: Clip.antiAlias,
+              color: Theme.of(context).colorScheme.surfaceContainerLow,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Column(
+                children: [
+                  const _ProcessHeader(),
+                  const Divider(height: 1),
+                  Expanded(
+                    child: ListView.separated(
+                      itemCount: processes.length,
+                      separatorBuilder: (_, _) => const Divider(height: 1),
+                      itemBuilder: (context, index) =>
+                          _ProcessRow(process: processes[index]),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _ProcessHeader extends StatelessWidget {
+  const _ProcessHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.labelMedium?.copyWith(
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+      fontWeight: FontWeight.w600,
+    );
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      child: Row(
+        children: [
+          _HeaderCell('PID', width: 64, style: style),
+          _HeaderCell('USER', width: 112, style: style),
+          Expanded(child: Text('COMMAND', style: style)),
+          _HeaderCell('RUNTIME', width: 90, style: style, alignEnd: true),
+          _HeaderCell('CPU', width: 76, style: style, alignEnd: true),
+          _HeaderCell('MEMORY', width: 132, style: style, alignEnd: true),
+        ],
+      ),
+    );
+  }
+}
+
+class _HeaderCell extends StatelessWidget {
+  const _HeaderCell(
+    this.label, {
+    required this.width,
+    required this.style,
+    this.alignEnd = false,
+  });
+
+  final String label;
+  final double width;
+  final TextStyle? style;
+  final bool alignEnd;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: width,
+    child: Text(
+      label,
+      textAlign: alignEnd ? TextAlign.end : TextAlign.start,
+      style: style,
+    ),
+  );
+}
+
+class _ProcessRow extends StatelessWidget {
+  const _ProcessRow({required this.process});
+
+  final HostProcess process;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      child: Row(
+        children: [
+          _ValueCell(
+            '${process.pid}',
+            width: 64,
+            style: theme.textTheme.labelLarge,
+          ),
+          _ValueCell(
+            process.user,
+            width: 112,
+            style: theme.textTheme.bodySmall,
+            muted: true,
+          ),
+          Expanded(
+            child: Tooltip(
+              message: process.command,
+              child: Text(
+                process.command.isEmpty ? '—' : process.command,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodyMedium,
+              ),
+            ),
+          ),
+          _ValueCell(
+            formatUptime(process.runtimeSeconds),
+            width: 90,
+            style: theme.textTheme.bodySmall,
+            alignEnd: true,
+          ),
+          _ValueCell(
+            formatPercent(process.cpuPercent),
+            width: 76,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: scheme.primary,
+              fontWeight: FontWeight.w600,
+            ),
+            alignEnd: true,
+          ),
+          SizedBox(
+            width: 132,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  formatBytes(process.memoryBytes),
+                  style: theme.textTheme.bodySmall,
+                ),
+                Text(
+                  formatPercent(process.memoryPercent),
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ValueCell extends StatelessWidget {
+  const _ValueCell(
+    this.value, {
+    required this.width,
+    required this.style,
+    this.alignEnd = false,
+    this.muted = false,
+  });
+
+  final String value;
+  final double width;
+  final TextStyle? style;
+  final bool alignEnd;
+  final bool muted;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: width,
+    child: Text(
+      value,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      textAlign: alignEnd ? TextAlign.end : TextAlign.start,
+      style: muted
+          ? style?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            )
+          : style,
+    ),
+  );
+}

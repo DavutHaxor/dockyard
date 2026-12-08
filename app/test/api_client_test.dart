@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:dockyard/core/config/settings.dart';
 import 'package:dockyard/core/models/container.dart';
+import 'package:dockyard/core/models/host_process.dart';
 import 'package:dockyard/core/network/api_client.dart';
 import 'package:dockyard/core/network/api_exception.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -103,6 +104,48 @@ void main() {
     expect(stats.single.containerId, 'abc');
     expect(stats.single.cpuPercent, 12.5);
     expect(stats.single.networkRxBytesPerSecond, 128);
+  });
+
+  test('fetches the latest process snapshot', () async {
+    final mock = MockClient((request) async {
+      if (request.url.path == '/api/v1/auth/login') {
+        return _json({
+          'token': 'jwt-processes',
+          'expires_at': DateTime.now()
+              .toUtc()
+              .add(const Duration(hours: 1))
+              .toIso8601String(),
+        }, 200);
+      }
+      if (request.url.path == '/api/v1/processes') {
+        expect(request.headers['Authorization'], 'Bearer jwt-processes');
+        return _json({
+          'processes': [
+            {
+              'pid': 42,
+              'user': 'dockyard',
+              'command': 'worker --serve',
+              'runtime_seconds': 12.5,
+              'cpu_percent': 20,
+              'memory_bytes': 4096,
+              'memory_percent': 0.1,
+            },
+          ],
+        }, 200);
+      }
+      fail('Unexpected request: ${request.method} ${request.url}');
+    });
+
+    final api = ApiClient(settings: _settings(), httpClient: mock);
+    addTearDown(api.close);
+
+    final processes = await api.listProcesses();
+    expect(processes, hasLength(1));
+    expect(processes.single, isA<HostProcess>());
+    expect(processes.single.pid, 42);
+    expect(processes.single.command, 'worker --serve');
+    expect(processes.single.cpuPercent, 20);
+    expect(processes.single.memoryBytes, 4096);
   });
 
   test('re-authenticates once after a 401', () async {
