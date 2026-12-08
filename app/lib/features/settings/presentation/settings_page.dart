@@ -36,6 +36,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
   Timer? _saveTimer;
   bool _showServerUrlInMenus = DockyardSettings.defaultShowServerUrl;
+  bool _displayAccentColorOnSortedStats =
+      DockyardSettings.defaultDisplayAccentColorOnSortedStats;
   bool _testing = false;
   _TestResult? _testResult;
 
@@ -54,6 +56,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     _warningThreshold = thresholds.warning;
     _criticalThreshold = thresholds.critical;
     _showServerUrlInMenus = session.settings.showServerUrl;
+    _displayAccentColorOnSortedStats =
+        session.settings.displayAccentColorOnSortedStats;
   }
 
   @override
@@ -296,6 +300,21 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               ),
             ),
             const SizedBox(height: 16),
+            _SettingsSection(
+              icon: Icons.sort_rounded,
+              title: 'Process list',
+              child: SwitchListTile.adaptive(
+                key: const ValueKey('display-accent-on-sorted-stats'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Display accent color on sorted stats'),
+                subtitle: const Text(
+                  'Highlight the currently sorted process column.',
+                ),
+                value: _displayAccentColorOnSortedStats,
+                onChanged: _setDisplayAccentColorOnSortedStats,
+              ),
+            ),
+            const SizedBox(height: 16),
             const _AppearanceSection(),
             const SizedBox(height: 16),
             const _LiveStatusSection(),
@@ -315,6 +334,19 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     await ref
         .read(sessionControllerProvider.notifier)
         .saveSettings(_sessionId, current.copyWith(showServerUrl: value));
+  }
+
+  Future<void> _setDisplayAccentColorOnSortedStats(bool value) async {
+    setState(() => _displayAccentColorOnSortedStats = value);
+    if (!mounted) return;
+    final current = ref.read(sessionSettingsProvider(_sessionId));
+    if (current.displayAccentColorOnSortedStats == value) return;
+    await ref
+        .read(sessionControllerProvider.notifier)
+        .saveSettings(
+          _sessionId,
+          current.copyWith(displayAccentColorOnSortedStats: value),
+        );
   }
 
   void _setWarningThreshold(double value) {
@@ -402,11 +434,16 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       warningThreshold: session.settings.warningThreshold,
       criticalThreshold: session.settings.criticalThreshold,
       showServerUrl: _showServerUrlInMenus,
+      displayAccentColorOnSortedStats: _displayAccentColorOnSortedStats,
+      processSort: session.settings.processSort,
+      processSortAscending: session.settings.processSortAscending,
     ).normalized();
 
     if (settings.serverUrl == session.settings.serverUrl &&
         settings.adminToken == session.settings.adminToken &&
         settings.showServerUrl == session.settings.showServerUrl &&
+        settings.displayAccentColorOnSortedStats ==
+            session.settings.displayAccentColorOnSortedStats &&
         name == session.name) {
       return;
     }

@@ -158,6 +158,17 @@ void main() {
       serverUrl: 'http://daemon.test:8080',
       adminToken: '0123456789abcdef',
     );
+    final preferences = MemoryPreferences({
+      ConfigKeys.activeSession: sessionId,
+      ConfigKeys.sessions: [
+        {
+          'id': sessionId,
+          'name': '',
+          'server_url': settings.serverUrl,
+          'admin_token': settings.adminToken,
+        },
+      ],
+    });
     final api = ApiClient(settings: settings);
     addTearDown(api.close);
     final controller = LiveController(api, settings)
@@ -189,6 +200,10 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          preferencesProvider.overrideWithValue(preferences),
+          sessionControllerProvider.overrideWith(
+            (ref) => SessionController(ref.watch(preferencesProvider)),
+          ),
           activeSessionIdProvider.overrideWithValue(sessionId),
           activeSettingsProvider.overrideWithValue(settings),
           liveControllerProvider(sessionId).overrideWith((ref) => controller),
@@ -233,6 +248,13 @@ void main() {
       tester.getTopLeft(find.text('worker --serve')).dy,
       lessThan(tester.getTopLeft(find.text('idle-worker')).dy),
     );
+
+    final storedSessions = preferences.read(ConfigKeys.sessions) as List;
+    final storedSession = Map<String, Object?>.from(
+      storedSessions.single as Map,
+    );
+    expect(storedSession['process_sort'], 'memory');
+    expect(storedSession['process_sort_ascending'], isTrue);
   });
 
   testWidgets('scrolls Settings over blank horizontal space', (tester) async {
@@ -330,6 +352,25 @@ void main() {
 
     expect(find.byTooltip('Show server URL'), findsOneWidget);
     expect(find.byTooltip('Hide token'), findsOneWidget);
+  });
+
+  testWidgets('persists sorted-stat accent preference', (tester) async {
+    final preferences = await _pumpApp(tester);
+    await tester.tap(_railLabel('Settings'));
+    await tester.pumpAndSettle();
+
+    final accentSwitch = find.byKey(
+      const ValueKey('display-accent-on-sorted-stats'),
+    );
+    await tester.ensureVisible(accentSwitch);
+    await tester.tap(accentSwitch);
+    await tester.pumpAndSettle();
+
+    final sessions = preferences.read(ConfigKeys.sessions) as List;
+    final session = Map<String, Object?>.from(sessions.single as Map);
+    expect(session['display_accent_color_on_sorted_stats'], isTrue);
+    expect(session['process_sort'], 'cpu');
+    expect(session['process_sort_ascending'], isFalse);
   });
 
   testWidgets('add session dialog uses persisted token visibility', (

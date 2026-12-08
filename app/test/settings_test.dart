@@ -81,6 +81,9 @@ void main() {
 
       expect(settings.warningThreshold, 75);
       expect(settings.criticalThreshold, 90);
+      expect(settings.displayAccentColorOnSortedStats, isFalse);
+      expect(settings.processSort, ProcessSort.cpu);
+      expect(settings.processSortAscending, isFalse);
     });
 
     test('validates alert thresholds', () {
@@ -120,6 +123,22 @@ void main() {
 
       expect(renamed.warningThreshold, 60);
       expect(renamed.criticalThreshold, 85);
+    });
+
+    test('copyWith keeps and updates process display preferences', () {
+      const settings = DockyardSettings(
+        serverUrl: 'http://example.test:8080',
+        adminToken: '0123456789abcdef',
+        displayAccentColorOnSortedStats: true,
+        processSort: ProcessSort.memory,
+        processSortAscending: true,
+      );
+
+      final updated = settings.copyWith(processSortAscending: false);
+
+      expect(updated.displayAccentColorOnSortedStats, isTrue);
+      expect(updated.processSort, ProcessSort.memory);
+      expect(updated.processSortAscending, isFalse);
     });
 
     test('hides server URL by default outside settings', () {

@@ -49,6 +49,10 @@ class DockyardSession {
     'warning_threshold': settings.warningThreshold,
     'critical_threshold': settings.criticalThreshold,
     'show_server_url': settings.showServerUrl,
+    'display_accent_color_on_sorted_stats':
+        settings.displayAccentColorOnSortedStats,
+    'process_sort': settings.processSort.name,
+    'process_sort_ascending': settings.processSortAscending,
   };
 
   factory DockyardSession.fromJson(Map<String, dynamic> json) {
@@ -61,6 +65,8 @@ class DockyardSession {
     final rawServerUrl = json['server_url'];
     final rawAdminToken = json['admin_token'];
     final rawShowServerUrl = json['show_server_url'];
+    final rawDisplayAccent = json['display_accent_color_on_sorted_stats'];
+    final rawProcessSortAscending = json['process_sort_ascending'];
 
     var warningThreshold = DockyardSettings.readThreshold(
       json['warning_threshold'],
@@ -88,6 +94,13 @@ class DockyardSession {
         showServerUrl: rawShowServerUrl is bool
             ? rawShowServerUrl
             : DockyardSettings.defaultShowServerUrl,
+        displayAccentColorOnSortedStats: rawDisplayAccent is bool
+            ? rawDisplayAccent
+            : DockyardSettings.defaultDisplayAccentColorOnSortedStats,
+        processSort: ProcessSort.read(json['process_sort']),
+        processSortAscending: rawProcessSortAscending is bool
+            ? rawProcessSortAscending
+            : false,
       ).normalized(),
     );
   }
@@ -101,7 +114,11 @@ class DockyardSession {
       other.settings.adminToken == settings.adminToken &&
       other.settings.warningThreshold == settings.warningThreshold &&
       other.settings.criticalThreshold == settings.criticalThreshold &&
-      other.settings.showServerUrl == settings.showServerUrl;
+      other.settings.showServerUrl == settings.showServerUrl &&
+      other.settings.displayAccentColorOnSortedStats ==
+          settings.displayAccentColorOnSortedStats &&
+      other.settings.processSort == settings.processSort &&
+      other.settings.processSortAscending == settings.processSortAscending;
 
   @override
   int get hashCode => Object.hash(
@@ -112,5 +129,8 @@ class DockyardSession {
     settings.warningThreshold,
     settings.criticalThreshold,
     settings.showServerUrl,
+    settings.displayAccentColorOnSortedStats,
+    settings.processSort,
+    settings.processSortAscending,
   );
 }

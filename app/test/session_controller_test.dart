@@ -37,6 +37,9 @@ void main() {
         adminToken: '  fedcba9876543210  ',
         warningThreshold: 60,
         criticalThreshold: 85,
+        displayAccentColorOnSortedStats: true,
+        processSort: ProcessSort.memory,
+        processSortAscending: true,
       ),
     );
 
@@ -47,6 +50,9 @@ void main() {
     expect(added.settings.adminToken, 'fedcba9876543210');
     expect(added.settings.warningThreshold, 60);
     expect(added.settings.criticalThreshold, 85);
+    expect(added.settings.displayAccentColorOnSortedStats, isTrue);
+    expect(added.settings.processSort, ProcessSort.memory);
+    expect(added.settings.processSortAscending, isTrue);
 
     await controller.updateSession(added.id, name: 'Remote');
     expect(controller.state.active.name, 'Remote');
@@ -67,6 +73,21 @@ void main() {
     expect(
       reloaded.state.sessionById(added.id)?.settings.criticalThreshold,
       85,
+    );
+    expect(
+      reloaded.state
+          .sessionById(added.id)
+          ?.settings
+          .displayAccentColorOnSortedStats,
+      isTrue,
+    );
+    expect(
+      reloaded.state.sessionById(added.id)?.settings.processSort,
+      ProcessSort.memory,
+    );
+    expect(
+      reloaded.state.sessionById(added.id)?.settings.processSortAscending,
+      isTrue,
     );
   });
 

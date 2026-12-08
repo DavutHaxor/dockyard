@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/config/session_controller.dart';
+import '../../../core/config/settings.dart';
 import '../../../core/models/host_process.dart';
 import '../../../core/state/live_controller.dart';
 import '../../../core/state/live_state.dart';
@@ -12,8 +15,6 @@ import '../../../shared/widgets/connection_banner.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../../shared/widgets/page_scaffold.dart';
 
-enum _ProcessSort { cpu, memory, runtime, pid, user, command }
-
 class ProcessesPage extends ConsumerStatefulWidget {
   const ProcessesPage({super.key});
 
@@ -23,9 +24,18 @@ class ProcessesPage extends ConsumerStatefulWidget {
 
 class _ProcessesPageState extends ConsumerState<ProcessesPage> {
   final _search = TextEditingController();
-  _ProcessSort _sort = _ProcessSort.cpu;
+  ProcessSort _sort = ProcessSort.cpu;
   bool _ascending = false;
   bool _refreshing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final sessionId = ref.read(activeSessionIdProvider);
+    final settings = ref.read(sessionSettingsProvider(sessionId));
+    _sort = settings.processSort;
+    _ascending = settings.processSortAscending;
+  }
 
   @override
   void dispose() {
@@ -113,7 +123,9 @@ class _ProcessesPageState extends ConsumerState<ProcessesPage> {
                     processes: visibleProcesses,
                     sort: _sort,
                     ascending: _ascending,
-                    onSortChanged: _selectSort,
+                    displayAccentColorOnSortedStats:
+                        settings.displayAccentColorOnSortedStats,
+                    onSortChanged: (sort) => _selectSort(sessionId, sort),
                   ),
           ),
         ],
@@ -132,14 +144,14 @@ class _ProcessesPageState extends ConsumerState<ProcessesPage> {
 
     result.sort((a, b) {
       final comparison = switch (_sort) {
-        _ProcessSort.cpu => a.cpuPercent.compareTo(b.cpuPercent),
-        _ProcessSort.memory => a.memoryBytes.compareTo(b.memoryBytes),
-        _ProcessSort.runtime => a.runtimeSeconds.compareTo(b.runtimeSeconds),
-        _ProcessSort.pid => a.pid.compareTo(b.pid),
-        _ProcessSort.user => a.user.toLowerCase().compareTo(
+        ProcessSort.cpu => a.cpuPercent.compareTo(b.cpuPercent),
+        ProcessSort.memory => a.memoryBytes.compareTo(b.memoryBytes),
+        ProcessSort.runtime => a.runtimeSeconds.compareTo(b.runtimeSeconds),
+        ProcessSort.pid => a.pid.compareTo(b.pid),
+        ProcessSort.user => a.user.toLowerCase().compareTo(
           b.user.toLowerCase(),
         ),
-        _ProcessSort.command => a.command.toLowerCase().compareTo(
+        ProcessSort.command => a.command.toLowerCase().compareTo(
           b.command.toLowerCase(),
         ),
       };
@@ -152,15 +164,45 @@ class _ProcessesPageState extends ConsumerState<ProcessesPage> {
     return result;
   }
 
-  void _selectSort(_ProcessSort sort) {
+  void _selectSort(String sessionId, ProcessSort sort) {
+    final ascending = _sort == sort ? !_ascending : false;
     setState(() {
-      if (_sort == sort) {
-        _ascending = !_ascending;
-      } else {
-        _sort = sort;
-        _ascending = false;
-      }
+      _sort = sort;
+      _ascending = ascending;
     });
+    unawaited(_saveSort(sessionId, sort, ascending));
+  }
+
+  Future<void> _saveSort(
+    String sessionId,
+    ProcessSort sort,
+    bool ascending,
+  ) async {
+    final current = ref.read(sessionSettingsProvider(sessionId));
+    if (current.processSort == sort &&
+        current.processSortAscending == ascending) {
+      return;
+    }
+
+    try {
+      await ref
+          .read(sessionControllerProvider.notifier)
+          .saveSettings(
+            sessionId,
+            current.copyWith(
+              processSort: sort,
+              processSortAscending: ascending,
+            ),
+          );
+    } catch (_) {
+      if (!mounted) return;
+      AppSnackBar.show(
+        ScaffoldMessenger.of(context),
+        Theme.of(context),
+        kind: AppSnackKind.error,
+        message: 'Couldn’t save process sort settings',
+      );
+    }
   }
 
   Widget _emptyProcesses({
@@ -281,13 +323,15 @@ class _ProcessTable extends StatelessWidget {
     required this.processes,
     required this.sort,
     required this.ascending,
+    required this.displayAccentColorOnSortedStats,
     required this.onSortChanged,
   });
 
   final List<HostProcess> processes;
-  final _ProcessSort sort;
+  final ProcessSort sort;
   final bool ascending;
-  final ValueChanged<_ProcessSort> onSortChanged;
+  final bool displayAccentColorOnSortedStats;
+  final ValueChanged<ProcessSort> onSortChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -311,6 +355,8 @@ class _ProcessTable extends StatelessWidget {
                   _ProcessHeader(
                     sort: sort,
                     ascending: ascending,
+                    displayAccentColorOnSortedStats:
+                        displayAccentColorOnSortedStats,
                     onSortChanged: onSortChanged,
                   ),
                   const Divider(height: 1),
@@ -318,8 +364,12 @@ class _ProcessTable extends StatelessWidget {
                     child: ListView.separated(
                       itemCount: processes.length,
                       separatorBuilder: (_, _) => const Divider(height: 1),
-                      itemBuilder: (context, index) =>
-                          _ProcessRow(process: processes[index]),
+                      itemBuilder: (context, index) => _ProcessRow(
+                        process: processes[index],
+                        sort: sort,
+                        displayAccentColorOnSortedStats:
+                            displayAccentColorOnSortedStats,
+                      ),
                     ),
                   ),
                 ],
@@ -336,12 +386,14 @@ class _ProcessHeader extends StatelessWidget {
   const _ProcessHeader({
     required this.sort,
     required this.ascending,
+    required this.displayAccentColorOnSortedStats,
     required this.onSortChanged,
   });
 
-  final _ProcessSort sort;
+  final ProcessSort sort;
   final bool ascending;
-  final ValueChanged<_ProcessSort> onSortChanged;
+  final bool displayAccentColorOnSortedStats;
+  final ValueChanged<ProcessSort> onSortChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -356,60 +408,66 @@ class _ProcessHeader extends StatelessWidget {
         children: [
           _SortableHeaderCell(
             label: 'PID',
-            value: _ProcessSort.pid,
+            value: ProcessSort.pid,
             width: 64,
             style: style,
             sort: sort,
             ascending: ascending,
+            displayAccentColorOnSortedStats: displayAccentColorOnSortedStats,
             onSortChanged: onSortChanged,
           ),
           _SortableHeaderCell(
             label: 'USER',
-            value: _ProcessSort.user,
+            value: ProcessSort.user,
             width: 112,
             style: style,
             sort: sort,
             ascending: ascending,
+            displayAccentColorOnSortedStats: displayAccentColorOnSortedStats,
             onSortChanged: onSortChanged,
           ),
           Expanded(
             child: _SortableHeaderCell(
               label: 'COMMAND',
-              value: _ProcessSort.command,
+              value: ProcessSort.command,
               style: style,
               sort: sort,
               ascending: ascending,
+              displayAccentColorOnSortedStats: displayAccentColorOnSortedStats,
               onSortChanged: onSortChanged,
             ),
           ),
           _SortableHeaderCell(
             label: 'RUNTIME',
-            value: _ProcessSort.runtime,
+            value: ProcessSort.runtime,
             width: 90,
             style: style,
             alignEnd: true,
             sort: sort,
             ascending: ascending,
+            displayAccentColorOnSortedStats: displayAccentColorOnSortedStats,
             onSortChanged: onSortChanged,
           ),
           _SortableHeaderCell(
             label: 'CPU',
-            value: _ProcessSort.cpu,
+            value: ProcessSort.cpu,
             width: 76,
             style: style,
             alignEnd: true,
             sort: sort,
             ascending: ascending,
+            displayAccentColorOnSortedStats: displayAccentColorOnSortedStats,
             onSortChanged: onSortChanged,
           ),
           _SortableHeaderCell(
             label: 'MEMORY',
-            value: _ProcessSort.memory,
+            value: ProcessSort.memory,
             width: 132,
             style: style,
             alignEnd: true,
             sort: sort,
             ascending: ascending,
+            displayAccentColorOnSortedStats: displayAccentColorOnSortedStats,
             onSortChanged: onSortChanged,
           ),
         ],
@@ -426,17 +484,19 @@ class _SortableHeaderCell extends StatelessWidget {
     required this.style,
     required this.sort,
     required this.ascending,
+    required this.displayAccentColorOnSortedStats,
     required this.onSortChanged,
     this.alignEnd = false,
   });
 
   final String label;
-  final _ProcessSort value;
+  final ProcessSort value;
   final double? width;
   final TextStyle? style;
-  final _ProcessSort sort;
+  final ProcessSort sort;
   final bool ascending;
-  final ValueChanged<_ProcessSort> onSortChanged;
+  final bool displayAccentColorOnSortedStats;
+  final ValueChanged<ProcessSort> onSortChanged;
   final bool alignEnd;
 
   @override
@@ -461,7 +521,7 @@ class _SortableHeaderCell extends StatelessWidget {
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: selected
+                  style: selected && displayAccentColorOnSortedStats
                       ? style?.copyWith(color: scheme.primary)
                       : style,
                 ),
@@ -473,7 +533,9 @@ class _SortableHeaderCell extends StatelessWidget {
                       ? Icons.arrow_upward_rounded
                       : Icons.arrow_downward_rounded,
                   size: 15,
-                  color: scheme.primary,
+                  color: displayAccentColorOnSortedStats
+                      ? scheme.primary
+                      : scheme.onSurfaceVariant,
                 ),
               ],
             ],
@@ -485,14 +547,26 @@ class _SortableHeaderCell extends StatelessWidget {
 }
 
 class _ProcessRow extends StatelessWidget {
-  const _ProcessRow({required this.process});
+  const _ProcessRow({
+    required this.process,
+    required this.sort,
+    required this.displayAccentColorOnSortedStats,
+  });
 
   final HostProcess process;
+  final ProcessSort sort;
+  final bool displayAccentColorOnSortedStats;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    bool highlighted(ProcessSort column) =>
+        displayAccentColorOnSortedStats && sort == column;
+    TextStyle? sortedStyle(TextStyle? style, ProcessSort column) =>
+        highlighted(column)
+        ? style?.copyWith(color: scheme.primary, fontWeight: FontWeight.w600)
+        : style;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -501,35 +575,35 @@ class _ProcessRow extends StatelessWidget {
           _ValueCell(
             '${process.pid}',
             width: 64,
-            style: theme.textTheme.labelLarge,
+            style: sortedStyle(theme.textTheme.labelLarge, ProcessSort.pid),
           ),
           _ValueCell(
             process.user,
             width: 112,
-            style: theme.textTheme.bodySmall,
-            muted: true,
+            style: sortedStyle(theme.textTheme.bodySmall, ProcessSort.user),
+            muted: !highlighted(ProcessSort.user),
           ),
           Expanded(
             child: Text(
               process.command.isEmpty ? '—' : process.command,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodyMedium,
+              style: sortedStyle(
+                theme.textTheme.bodyMedium,
+                ProcessSort.command,
+              ),
             ),
           ),
           _ValueCell(
             formatUptime(process.runtimeSeconds),
             width: 90,
-            style: theme.textTheme.bodySmall,
+            style: sortedStyle(theme.textTheme.bodySmall, ProcessSort.runtime),
             alignEnd: true,
           ),
           _ValueCell(
             formatPercent(process.cpuPercent),
             width: 76,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: scheme.primary,
-              fontWeight: FontWeight.w600,
-            ),
+            style: sortedStyle(theme.textTheme.bodySmall, ProcessSort.cpu),
             alignEnd: true,
           ),
           SizedBox(
@@ -539,13 +613,21 @@ class _ProcessRow extends StatelessWidget {
               children: [
                 Text(
                   formatBytes(process.memoryBytes),
-                  style: theme.textTheme.bodySmall,
+                  style: sortedStyle(
+                    theme.textTheme.bodySmall,
+                    ProcessSort.memory,
+                  ),
                 ),
                 Text(
                   formatPercent(process.memoryPercent),
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
+                  style: highlighted(ProcessSort.memory)
+                      ? theme.textTheme.labelSmall?.copyWith(
+                          color: scheme.primary,
+                          fontWeight: FontWeight.w600,
+                        )
+                      : theme.textTheme.labelSmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
                 ),
               ],
             ),

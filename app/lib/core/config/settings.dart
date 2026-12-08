@@ -1,3 +1,19 @@
+enum ProcessSort {
+  cpu,
+  memory,
+  runtime,
+  pid,
+  user,
+  command;
+
+  static ProcessSort read(Object? raw) {
+    for (final sort in values) {
+      if (sort.name == raw) return sort;
+    }
+    return ProcessSort.cpu;
+  }
+}
+
 class DockyardSettings {
   const DockyardSettings({
     required this.serverUrl,
@@ -5,6 +21,10 @@ class DockyardSettings {
     this.warningThreshold = defaultWarningThreshold,
     this.criticalThreshold = defaultCriticalThreshold,
     this.showServerUrl = defaultShowServerUrl,
+    this.displayAccentColorOnSortedStats =
+        defaultDisplayAccentColorOnSortedStats,
+    this.processSort = ProcessSort.cpu,
+    this.processSortAscending = false,
   });
 
   static const defaultServerUrl = 'http://127.0.0.1:8080';
@@ -12,6 +32,7 @@ class DockyardSettings {
   static const defaultWarningThreshold = 75.0;
   static const defaultCriticalThreshold = 90.0;
   static const defaultShowServerUrl = false;
+  static const defaultDisplayAccentColorOnSortedStats = false;
   static const minThreshold = 0.0;
   static const maxThreshold = 100.0;
   static const thresholdStep = 5.0;
@@ -28,6 +49,13 @@ class DockyardSettings {
 
   /// Whether the server URL is shown in menus outside Settings.
   final bool showServerUrl;
+
+  /// Whether the currently sorted process column uses the accent color.
+  final bool displayAccentColorOnSortedStats;
+
+  /// The process-list sort column and direction.
+  final ProcessSort processSort;
+  final bool processSortAscending;
 
   bool get isConfigured =>
       normalizedServerUrl.isNotEmpty && adminToken.trim().isNotEmpty;
@@ -49,6 +77,9 @@ class DockyardSettings {
     warningThreshold: warningThreshold,
     criticalThreshold: criticalThreshold,
     showServerUrl: showServerUrl,
+    displayAccentColorOnSortedStats: displayAccentColorOnSortedStats,
+    processSort: processSort,
+    processSortAscending: processSortAscending,
   );
 
   DockyardSettings copyWith({
@@ -57,12 +88,19 @@ class DockyardSettings {
     double? warningThreshold,
     double? criticalThreshold,
     bool? showServerUrl,
+    bool? displayAccentColorOnSortedStats,
+    ProcessSort? processSort,
+    bool? processSortAscending,
   }) => DockyardSettings(
     serverUrl: serverUrl ?? this.serverUrl,
     adminToken: adminToken ?? this.adminToken,
     warningThreshold: warningThreshold ?? this.warningThreshold,
     criticalThreshold: criticalThreshold ?? this.criticalThreshold,
     showServerUrl: showServerUrl ?? this.showServerUrl,
+    displayAccentColorOnSortedStats:
+        displayAccentColorOnSortedStats ?? this.displayAccentColorOnSortedStats,
+    processSort: processSort ?? this.processSort,
+    processSortAscending: processSortAscending ?? this.processSortAscending,
   );
 
   /// Reads a stored percentage, falling back to [fallback] when the value is
