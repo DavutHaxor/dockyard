@@ -54,9 +54,12 @@ class _MetricsPageState extends ConsumerState<MetricsPage> {
               'Connect Dockyard to your daemon to stream host metrics in '
               'real time.',
           action: FilledButton.icon(
-            onPressed: () =>
-                ref.read(selectedSectionProvider(sessionId).notifier).state =
-                    AppSection.settings,
+            onPressed: () => ref
+                .read(sessionControllerProvider.notifier)
+                .setTabSection(
+                  ref.read(navigationTabIdProvider),
+                  AppSection.settings,
+                ),
             icon: const Icon(Icons.tune_rounded),
             label: const Text('Open settings'),
           ),

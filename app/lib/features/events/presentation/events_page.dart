@@ -45,11 +45,12 @@ class EventsPage extends ConsumerWidget {
               action: configured
                   ? null
                   : FilledButton.icon(
-                      onPressed: () =>
-                          ref
-                              .read(selectedSectionProvider(sessionId).notifier)
-                              .state = AppSection
-                              .settings,
+                      onPressed: () => ref
+                          .read(sessionControllerProvider.notifier)
+                          .setTabSection(
+                            ref.read(navigationTabIdProvider),
+                            AppSection.settings,
+                          ),
                       icon: const Icon(Icons.tune_rounded),
                       label: const Text('Open settings'),
                     ),

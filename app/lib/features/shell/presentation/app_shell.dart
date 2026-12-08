@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -38,8 +41,9 @@ class AppShell extends ConsumerWidget {
                 const SessionTabs(),
                 Expanded(
                   child: _SessionShell(
-                    key: ValueKey(sessions.activeId),
+                    key: ValueKey(sessions.activeTabId),
                     sessionId: sessions.activeId,
+                    tabId: sessions.activeTabId,
                   ),
                 ),
               ],
@@ -55,20 +59,18 @@ class AppShell extends ConsumerWidget {
     SessionState state,
   ) {
     final controller = ref.read(sessionControllerProvider.notifier);
-    final sessions = state.sessions;
+    final tabs = state.tabs;
 
     void selectAt(int index) {
-      if (index < 0 || index >= sessions.length) return;
-      controller.select(sessions[index].id);
+      if (index < 0 || index >= tabs.length) return;
+      controller.selectTab(tabs[index].id);
     }
 
     void cycle(int direction) {
-      if (sessions.length < 2) return;
-      final current = sessions.indexWhere(
-        (session) => session.id == state.activeId,
-      );
-      final next = (current + direction) % sessions.length;
-      controller.select(sessions[next].id);
+      if (tabs.length < 2) return;
+      final current = tabs.indexWhere((tab) => tab.id == state.activeTabId);
+      final next = (current + direction) % tabs.length;
+      controller.selectTab(tabs[next].id);
     }
 
     const digits = [
@@ -121,9 +123,14 @@ class AppShell extends ConsumerWidget {
 }
 
 class _SessionShell extends ConsumerStatefulWidget {
-  const _SessionShell({super.key, required this.sessionId});
+  const _SessionShell({
+    super.key,
+    required this.sessionId,
+    required this.tabId,
+  });
 
   final String sessionId;
+  final String tabId;
 
   @override
   ConsumerState<_SessionShell> createState() => _SessionShellState();
@@ -144,10 +151,15 @@ class _SessionShellState extends ConsumerState<_SessionShell> {
   int? _hoveredIndex;
 
   void _updateHoveredDestination(Offset position) {
+    final index = _destinationAt(position);
+    if (_hoveredIndex != index) setState(() => _hoveredIndex = index);
+  }
+
+  int? _destinationAt(Offset position) {
     final centers = <double>[];
     for (final key in _destinationKeys) {
       final renderObject = key.currentContext?.findRenderObject();
-      if (renderObject is! RenderBox || !renderObject.hasSize) return;
+      if (renderObject is! RenderBox || !renderObject.hasSize) return null;
       centers.add(
         renderObject.localToGlobal(renderObject.size.center(Offset.zero)).dy,
       );
@@ -161,17 +173,32 @@ class _SessionShellState extends ConsumerState<_SessionShell> {
           ? centers[index] + (centers[index] - centers[index - 1]) / 2
           : (centers[index] + centers[index + 1]) / 2;
       if (position.dy >= lowerBound && position.dy < upperBound) {
-        if (_hoveredIndex != index) setState(() => _hoveredIndex = index);
-        return;
+        return index;
       }
     }
-    if (_hoveredIndex != null) setState(() => _hoveredIndex = null);
+    return null;
+  }
+
+  void _handlePointerDown(PointerDownEvent event) {
+    if (event.buttons != kMiddleMouseButton) return;
+    final index = _destinationAt(event.position);
+    if (index == null) return;
+    unawaited(
+      ref
+          .read(sessionControllerProvider.notifier)
+          .addSubTab(widget.sessionId, AppSection.values[index]),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final sessionId = widget.sessionId;
-    final section = ref.watch(selectedSectionProvider(sessionId));
+    final tabId = widget.tabId;
+    final section = ref.watch(
+      sessionControllerProvider.select(
+        (state) => state.tabById(tabId)?.selectedSection ?? AppSection.overview,
+      ),
+    );
     final scheme = Theme.of(context).colorScheme;
     final hoverColor = scheme.primary.withValues(alpha: 0.08);
     final railTheme = Theme.of(context).copyWith(
@@ -193,96 +220,103 @@ class _SessionShellState extends ConsumerState<_SessionShell> {
                   setState(() => _hoveredIndex = null);
                 }
               },
-              child: Theme(
-                data: railTheme,
-                child: TooltipVisibility(
-                  visible: false,
-                  child: NavigationRail(
-                    extended: extended,
-                    minExtendedWidth: 232,
-                    selectedIndex: section.index,
-                    labelType: extended
-                        ? NavigationRailLabelType.none
-                        : showLabels
-                        ? NavigationRailLabelType.all
-                        : NavigationRailLabelType.none,
-                    leading: Padding(
-                      padding: EdgeInsets.fromLTRB(12, 4, 12, extended ? 4 : 6),
-                      child: _Brand(extended: extended),
+              child: Listener(
+                onPointerDown: _handlePointerDown,
+                child: Theme(
+                  data: railTheme,
+                  child: TooltipVisibility(
+                    visible: false,
+                    child: NavigationRail(
+                      extended: extended,
+                      minExtendedWidth: 232,
+                      selectedIndex: section.index,
+                      labelType: extended
+                          ? NavigationRailLabelType.none
+                          : showLabels
+                          ? NavigationRailLabelType.all
+                          : NavigationRailLabelType.none,
+                      leading: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          12,
+                          4,
+                          12,
+                          extended ? 4 : 6,
+                        ),
+                        child: _Brand(extended: extended),
+                      ),
+                      leadingAtTop: true,
+                      trailingAtBottom: true,
+                      trailing: Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+                        child: _RailStatus(
+                          sessionId: sessionId,
+                          extended: extended,
+                        ),
+                      ),
+                      onDestinationSelected: (index) {
+                        ref
+                            .read(sessionControllerProvider.notifier)
+                            .setTabSection(tabId, AppSection.values[index]);
+                      },
+                      destinations: [
+                        _navigationDestination(
+                          'Overview',
+                          Icons.space_dashboard_outlined,
+                          Icons.space_dashboard_rounded,
+                          hoverColor,
+                          _destinationKeys[0],
+                          hovered: _hoveredIndex == 0,
+                        ),
+                        _navigationDestination(
+                          'Containers',
+                          Icons.inventory_2_outlined,
+                          Icons.inventory_2_rounded,
+                          hoverColor,
+                          _destinationKeys[1],
+                          hovered: _hoveredIndex == 1,
+                        ),
+                        _navigationDestination(
+                          'Logs',
+                          Icons.terminal_outlined,
+                          Icons.terminal_rounded,
+                          hoverColor,
+                          _destinationKeys[2],
+                          hovered: _hoveredIndex == 2,
+                        ),
+                        _navigationDestination(
+                          'Processes',
+                          Icons.memory_outlined,
+                          Icons.memory_rounded,
+                          hoverColor,
+                          _destinationKeys[3],
+                          hovered: _hoveredIndex == 3,
+                        ),
+                        _navigationDestination(
+                          'Metrics',
+                          Icons.insights_outlined,
+                          Icons.insights_rounded,
+                          hoverColor,
+                          _destinationKeys[4],
+                          hovered: _hoveredIndex == 4,
+                        ),
+                        _navigationDestination(
+                          'Events',
+                          Icons.event_note_outlined,
+                          Icons.event_note_rounded,
+                          hoverColor,
+                          _destinationKeys[5],
+                          hovered: _hoveredIndex == 5,
+                        ),
+                        _navigationDestination(
+                          'Settings',
+                          Icons.tune_outlined,
+                          Icons.tune_rounded,
+                          hoverColor,
+                          _destinationKeys[6],
+                          hovered: _hoveredIndex == 6,
+                        ),
+                      ],
                     ),
-                    leadingAtTop: true,
-                    trailingAtBottom: true,
-                    trailing: Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
-                      child: _RailStatus(
-                        sessionId: sessionId,
-                        extended: extended,
-                      ),
-                    ),
-                    onDestinationSelected: (index) {
-                      ref
-                              .read(selectedSectionProvider(sessionId).notifier)
-                              .state =
-                          AppSection.values[index];
-                    },
-                    destinations: [
-                      _navigationDestination(
-                        'Overview',
-                        Icons.space_dashboard_outlined,
-                        Icons.space_dashboard_rounded,
-                        hoverColor,
-                        _destinationKeys[0],
-                        hovered: _hoveredIndex == 0,
-                      ),
-                      _navigationDestination(
-                        'Containers',
-                        Icons.inventory_2_outlined,
-                        Icons.inventory_2_rounded,
-                        hoverColor,
-                        _destinationKeys[1],
-                        hovered: _hoveredIndex == 1,
-                      ),
-                      _navigationDestination(
-                        'Logs',
-                        Icons.terminal_outlined,
-                        Icons.terminal_rounded,
-                        hoverColor,
-                        _destinationKeys[2],
-                        hovered: _hoveredIndex == 2,
-                      ),
-                      _navigationDestination(
-                        'Processes',
-                        Icons.memory_outlined,
-                        Icons.memory_rounded,
-                        hoverColor,
-                        _destinationKeys[3],
-                        hovered: _hoveredIndex == 3,
-                      ),
-                      _navigationDestination(
-                        'Metrics',
-                        Icons.insights_outlined,
-                        Icons.insights_rounded,
-                        hoverColor,
-                        _destinationKeys[4],
-                        hovered: _hoveredIndex == 4,
-                      ),
-                      _navigationDestination(
-                        'Events',
-                        Icons.event_note_outlined,
-                        Icons.event_note_rounded,
-                        hoverColor,
-                        _destinationKeys[5],
-                        hovered: _hoveredIndex == 5,
-                      ),
-                      _navigationDestination(
-                        'Settings',
-                        Icons.tune_outlined,
-                        Icons.tune_rounded,
-                        hoverColor,
-                        _destinationKeys[6],
-                        hovered: _hoveredIndex == 6,
-                      ),
-                    ],
                   ),
                 ),
               ),
@@ -297,18 +331,23 @@ class _SessionShellState extends ConsumerState<_SessionShell> {
                   ),
                   child: ColoredBox(
                     color: scheme.surface,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        for (var index = 0; index < _pages.length; index++)
-                          Offstage(
-                            offstage: section.index != index,
-                            child: TickerMode(
-                              enabled: section.index == index,
-                              child: _pages[index],
-                            ),
-                          ),
+                    child: ProviderScope(
+                      overrides: [
+                        navigationTabIdProvider.overrideWithValue(tabId),
                       ],
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          for (var index = 0; index < _pages.length; index++)
+                            Offstage(
+                              offstage: section.index != index,
+                              child: TickerMode(
+                                enabled: section.index == index,
+                                child: _pages[index],
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 ),

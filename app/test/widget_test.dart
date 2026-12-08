@@ -138,6 +138,51 @@ void main() {
     },
   );
 
+  testWidgets('middle-click navigation opens a closable section tab', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await _pumpApp(tester);
+
+    final metrics = _railLabel('Metrics');
+    final position = tester.getCenter(metrics);
+    final pointer = await tester.createGesture(
+      kind: PointerDeviceKind.mouse,
+      buttons: kMiddleMouseButton,
+    );
+    await pointer.down(position);
+    await pointer.up();
+    await tester.pumpAndSettle();
+
+    final metricsTab = find.descendant(
+      of: find.byType(SessionTabs),
+      matching: find.text('Dockyard/Metrics'),
+    );
+    expect(metricsTab, findsOneWidget);
+
+    await tester.tap(_railLabel('Containers'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(SessionTabs),
+        matching: find.text('Dockyard/Containers'),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byTooltip('Close tab'));
+    await tester.pumpAndSettle();
+
+    expect(metricsTab, findsNothing);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(tester.widgetList(find.byType(NavigationRail)), hasLength(1));
+    expect(
+      tester.widget<NavigationRail>(find.byType(NavigationRail)).selectedIndex,
+      0,
+    );
+  });
+
   testWidgets('switches sections from the rail', (tester) async {
     await _pumpApp(tester);
 

@@ -2,6 +2,7 @@ import 'package:dockyard/core/config/preferences.dart';
 import 'package:dockyard/core/config/session.dart';
 import 'package:dockyard/core/config/session_controller.dart';
 import 'package:dockyard/core/config/settings.dart';
+import 'package:dockyard/core/state/navigation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -111,6 +112,52 @@ void main() {
     await controller.remove(second.id);
     expect(controller.state.sessions, hasLength(1));
   });
+
+  test(
+    'subtabs share a session and close without removing the main session',
+    () async {
+      final preferences = MemoryPreferences();
+      final controller = SessionController(preferences);
+      addTearDown(controller.dispose);
+
+      final main = controller.state.active;
+      final subtab = await controller.addSubTab(main.id, AppSection.metrics);
+
+      expect(controller.state.sessions, hasLength(1));
+      expect(controller.state.tabs, hasLength(2));
+      expect(controller.state.activeId, main.id);
+      expect(controller.state.activeTabId, subtab.id);
+      expect(subtab.sessionId, main.id);
+      expect(subtab.isMain, isFalse);
+      expect(subtab.selectedSection, AppSection.metrics);
+
+      controller.setTabSection(subtab.id, AppSection.containers);
+      expect(
+        controller.state.tabById(subtab.id)?.selectedSection,
+        AppSection.containers,
+      );
+      await controller.selectTab(main.id);
+      controller.setTabSection(main.id, AppSection.settings);
+      expect(controller.state.activeTab.selectedSection, AppSection.settings);
+      expect(
+        controller.state.tabById(subtab.id)?.selectedSection,
+        AppSection.containers,
+      );
+      await controller.selectTab(subtab.id);
+      expect(controller.state.activeId, main.id);
+
+      final reloaded = SessionController(preferences);
+      addTearDown(reloaded.dispose);
+      expect(reloaded.state.sessions, hasLength(1));
+      expect(reloaded.state.tabs, hasLength(1));
+      expect(reloaded.state.activeTabId, main.id);
+
+      await controller.removeTab(subtab.id);
+      expect(controller.state.sessions, hasLength(1));
+      expect(controller.state.tabs, hasLength(1));
+      expect(controller.state.activeTabId, main.id);
+    },
+  );
 
   test('falls back to the host label when no custom name is set', () {
     const session = DockyardSession(

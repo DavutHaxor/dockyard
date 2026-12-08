@@ -62,9 +62,12 @@ class _ContainersPageState extends ConsumerState<ContainersPage> {
               'Add your server URL and admin token to see the containers '
               'running on your homelab host.',
           action: FilledButton.icon(
-            onPressed: () =>
-                ref.read(selectedSectionProvider(sessionId).notifier).state =
-                    AppSection.settings,
+            onPressed: () => ref
+                .read(sessionControllerProvider.notifier)
+                .setTabSection(
+                  ref.read(navigationTabIdProvider),
+                  AppSection.settings,
+                ),
             icon: const Icon(Icons.tune_rounded),
             label: const Text('Open settings'),
           ),
@@ -150,9 +153,11 @@ class _ContainersPageState extends ConsumerState<ContainersPage> {
                                   .state =
                               container.id;
                           ref
-                              .read(selectedSectionProvider(sessionId).notifier)
-                              .state = AppSection
-                              .logs;
+                              .read(sessionControllerProvider.notifier)
+                              .setTabSection(
+                                ref.read(navigationTabIdProvider),
+                                AppSection.logs,
+                              );
                         },
                       );
                     },

@@ -67,9 +67,12 @@ class _LogsPageState extends ConsumerState<LogsPage> {
               'Add your server URL and admin token to read container logs '
               'from your homelab host.',
           action: FilledButton.icon(
-            onPressed: () =>
-                ref.read(selectedSectionProvider(sessionId).notifier).state =
-                    AppSection.settings,
+            onPressed: () => ref
+                .read(sessionControllerProvider.notifier)
+                .setTabSection(
+                  ref.read(navigationTabIdProvider),
+                  AppSection.settings,
+                ),
             icon: const Icon(Icons.tune_rounded),
             label: const Text('Open settings'),
           ),

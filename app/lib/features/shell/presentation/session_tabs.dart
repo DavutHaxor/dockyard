@@ -10,11 +10,11 @@ import '../../../core/config/settings.dart';
 import '../../../core/config/visibility_controller.dart';
 import '../../../core/state/live_controller.dart';
 import '../../../core/state/live_state.dart';
+import '../../../core/state/navigation.dart';
 import '../../../shared/widgets/app_snack_bar.dart';
 import '../../../shared/widgets/status_pill.dart';
 
-/// Browser-style session tabs. Every tab owns an independent daemon
-/// connection, so switching tabs does not tear down the other sessions.
+/// Browser-style main-session tabs and temporary views backed by those sessions.
 class SessionTabs extends ConsumerStatefulWidget {
   const SessionTabs({super.key});
 
@@ -43,9 +43,9 @@ class _SessionTabsState extends ConsumerState<SessionTabs> {
         : 80.0;
     final tabWidth = navigationRailWidth - 2 * 8.0;
 
-    if (_lastActiveId != state.activeId) {
-      _lastActiveId = state.activeId;
-      _ensureVisible(state.activeId);
+    if (_lastActiveId != state.activeTabId) {
+      _lastActiveId = state.activeTabId;
+      _ensureVisible(state.activeTabId);
     }
 
     return Container(
@@ -81,23 +81,29 @@ class _SessionTabsState extends ConsumerState<SessionTabs> {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        for (final session in state.sessions)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 4),
-                            child: _SessionTab(
-                              key: _keyFor(session.id),
-                              session: session,
-                              width: tabWidth,
-                              active: session.id == state.activeId,
-                              canClose: state.sessions.length > 1,
-                              onSelect: () => unawaited(
-                                ref
-                                    .read(sessionControllerProvider.notifier)
-                                    .select(session.id),
+                        for (final tab in state.tabs)
+                          if (state.sessionById(tab.sessionId)
+                              case final session?)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 4),
+                              child: _SessionTab(
+                                key: _keyFor(tab.id),
+                                tab: tab,
+                                session: session,
+                                width: tabWidth,
+                                active: tab.id == state.activeTabId,
+                                canClose: tab.isMain
+                                    ? state.sessions.length > 1
+                                    : true,
+                                onSelect: () => unawaited(
+                                  ref
+                                      .read(sessionControllerProvider.notifier)
+                                      .selectTab(tab.id),
+                                ),
+                                onClose: () =>
+                                    unawaited(_closeTab(tab, session)),
                               ),
-                              onClose: () => unawaited(_closeSession(session)),
                             ),
-                          ),
                         _AddSessionButton(
                           onPressed: () => _addSession(context),
                         ),
@@ -152,7 +158,12 @@ class _SessionTabsState extends ConsumerState<SessionTabs> {
     });
   }
 
-  Future<void> _closeSession(DockyardSession session) async {
+  Future<void> _closeTab(SessionTab tab, DockyardSession session) async {
+    if (!tab.isMain) {
+      await ref.read(sessionControllerProvider.notifier).removeTab(tab.id);
+      return;
+    }
+
     final hasSavedConnection =
         session.settings.adminToken.trim().isNotEmpty ||
         session.settings.normalizedServerUrl.isNotEmpty;
@@ -206,6 +217,7 @@ class _SessionTabsState extends ConsumerState<SessionTabs> {
 class _SessionTab extends ConsumerWidget {
   const _SessionTab({
     super.key,
+    required this.tab,
     required this.session,
     required this.width,
     required this.active,
@@ -214,6 +226,7 @@ class _SessionTab extends ConsumerWidget {
     required this.onClose,
   });
 
+  final SessionTab tab;
   final DockyardSession session;
   final double width;
   final bool active;
@@ -230,9 +243,12 @@ class _SessionTab extends ConsumerWidget {
     );
     final color = active ? scheme.primary : scheme.onSurfaceVariant;
 
+    final title = tab.isMain
+        ? session.displayName
+        : '${session.displayName}/${tab.selectedSection.label}';
     final tooltip = session.settings.showServerUrl
-        ? '${session.displayName}\n${session.settings.normalizedServerUrl}'
-        : session.displayName;
+        ? '$title\n${session.settings.normalizedServerUrl}'
+        : title;
 
     return Tooltip(
       message: tooltip,
@@ -272,7 +288,7 @@ class _SessionTab extends ConsumerWidget {
                   const SizedBox(width: 9),
                   Expanded(
                     child: Text(
-                      session.displayName,
+                      title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.labelLarge?.copyWith(
@@ -283,7 +299,7 @@ class _SessionTab extends ConsumerWidget {
                   ),
                   if (canClose)
                     Tooltip(
-                      message: 'Close session',
+                      message: tab.isMain ? 'Close session' : 'Close tab',
                       child: InkResponse(
                         onTap: onClose,
                         mouseCursor: SystemMouseCursors.click,

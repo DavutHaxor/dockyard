@@ -10,7 +10,20 @@ enum AppSection {
   settings,
 }
 
-/// Each session remembers which section was open when the user last viewed it.
-final selectedSectionProvider = StateProvider.family<AppSection, String>(
-  (ref, sessionId) => AppSection.overview,
+extension AppSectionLabel on AppSection {
+  String get label => switch (this) {
+    AppSection.overview => 'Overview',
+    AppSection.containers => 'Containers',
+    AppSection.logs => 'Logs',
+    AppSection.processes => 'Processes',
+    AppSection.metrics => 'Metrics',
+    AppSection.events => 'Events',
+    AppSection.settings => 'Settings',
+  };
+}
+
+/// Pages use this id for section navigation while their data remains attached
+/// to the parent main session.
+final navigationTabIdProvider = Provider<String>(
+  (ref) => throw StateError('navigationTabIdProvider must be overridden'),
 );

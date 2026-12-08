@@ -5,23 +5,62 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'preferences.dart';
 import 'session.dart';
 import 'settings.dart';
+import '../state/navigation.dart';
 
 const _legacyServerUrlKey = 'dockyard.server_url';
 const _legacyAdminTokenKey = 'dockyard.admin_token';
 
-/// The ordered session tabs plus the currently visible session.
+/// A main session tab or a temporary section tab backed by a main session.
+class SessionTab {
+  const SessionTab({
+    required this.id,
+    required this.sessionId,
+    required this.isMain,
+    this.selectedSection = AppSection.overview,
+  });
+
+  final String id;
+  final String sessionId;
+  final bool isMain;
+  final AppSection selectedSection;
+
+  SessionTab copyWith({AppSection? selectedSection}) => SessionTab(
+    id: id,
+    sessionId: sessionId,
+    isMain: isMain,
+    selectedSection: selectedSection ?? this.selectedSection,
+  );
+}
+
+/// Main sessions, temporary section tabs, and the active session context.
 class SessionState {
-  const SessionState({required this.sessions, required this.activeId})
-    : assert(sessions.length > 0);
+  const SessionState({
+    required this.sessions,
+    required this.tabs,
+    required this.activeId,
+    required this.activeTabId,
+  }) : assert(sessions.length > 0),
+       assert(tabs.length > 0);
 
   final List<DockyardSession> sessions;
+  final List<SessionTab> tabs;
+
+  /// The main session whose settings and live connection back the active tab.
   final String activeId;
+  final String activeTabId;
 
   DockyardSession get active {
     for (final session in sessions) {
       if (session.id == activeId) return session;
     }
     return sessions.first;
+  }
+
+  SessionTab get activeTab {
+    for (final tab in tabs) {
+      if (tab.id == activeTabId) return tab;
+    }
+    return tabs.first;
   }
 
   DockyardSession? sessionById(String id) {
@@ -36,6 +75,13 @@ class SessionState {
       if (sessions[index].id == id) return index;
     }
     return -1;
+  }
+
+  SessionTab? tabById(String id) {
+    for (final tab in tabs) {
+      if (tab.id == id) return tab;
+    }
+    return null;
   }
 }
 
@@ -68,7 +114,12 @@ class SessionController extends StateNotifier<SessionState> {
         final activeId = sessions.any((session) => session.id == rawActive)
             ? rawActive as String
             : sessions.first.id;
-        return SessionState(sessions: sessions, activeId: activeId);
+        return SessionState(
+          sessions: sessions,
+          tabs: _mainTabs(sessions),
+          activeId: activeId,
+          activeTabId: activeId,
+        );
       }
     }
 
@@ -85,7 +136,12 @@ class SessionController extends StateNotifier<SessionState> {
       name: 'Dockyard',
       settings: legacySettings,
     );
-    return SessionState(sessions: [session], activeId: session.id);
+    return SessionState(
+      sessions: [session],
+      tabs: _mainTabs([session]),
+      activeId: session.id,
+      activeTabId: session.id,
+    );
   }
 
   Future<DockyardSession> add({
@@ -99,7 +155,12 @@ class SessionController extends StateNotifier<SessionState> {
     );
     state = SessionState(
       sessions: [...state.sessions, session],
+      tabs: [
+        ...state.tabs,
+        SessionTab(id: session.id, sessionId: session.id, isMain: true),
+      ],
       activeId: session.id,
+      activeTabId: session.id,
     );
     await _persist();
     return session;
@@ -119,7 +180,12 @@ class SessionController extends StateNotifier<SessionState> {
         else
           session,
     ];
-    state = SessionState(sessions: sessions, activeId: state.activeId);
+    state = SessionState(
+      sessions: sessions,
+      tabs: state.tabs,
+      activeId: state.activeId,
+      activeTabId: state.activeTabId,
+    );
     await _persist();
   }
 
@@ -129,9 +195,90 @@ class SessionController extends StateNotifier<SessionState> {
   Future<void> rename(String id, String name) => updateSession(id, name: name);
 
   /// Selects a tab and persists the new active tab.
-  Future<void> select(String id) async {
-    if (id == state.activeId || state.sessionById(id) == null) return;
-    state = SessionState(sessions: state.sessions, activeId: id);
+  Future<void> select(String id) => selectTab(id);
+
+  Future<void> selectTab(String tabId) async {
+    final tab = state.tabById(tabId);
+    if (tab == null || tab.id == state.activeTabId) return;
+    state = SessionState(
+      sessions: state.sessions,
+      tabs: state.tabs,
+      activeId: tab.sessionId,
+      activeTabId: tab.id,
+    );
+    await _persist();
+  }
+
+  void setTabSection(String tabId, AppSection section) {
+    final tab = state.tabById(tabId);
+    if (tab == null || tab.selectedSection == section) return;
+    state = SessionState(
+      sessions: state.sessions,
+      tabs: [
+        for (final item in state.tabs)
+          if (item.id == tabId)
+            item.copyWith(selectedSection: section)
+          else
+            item,
+      ],
+      activeId: state.activeId,
+      activeTabId: state.activeTabId,
+    );
+  }
+
+  Future<SessionTab> addSubTab(String sessionId, AppSection section) async {
+    if (state.sessionById(sessionId) == null) {
+      throw StateError(
+        'Cannot open a section for missing session "$sessionId".',
+      );
+    }
+
+    final tab = SessionTab(
+      id: _newId(),
+      sessionId: sessionId,
+      isMain: false,
+      selectedSection: section,
+    );
+    final tabs = [...state.tabs];
+    final parentIndex = tabs.indexWhere((item) => item.id == sessionId);
+    var insertIndex = parentIndex + 1;
+    while (insertIndex < tabs.length &&
+        tabs[insertIndex].sessionId == sessionId &&
+        !tabs[insertIndex].isMain) {
+      insertIndex++;
+    }
+    tabs.insert(insertIndex, tab);
+
+    state = SessionState(
+      sessions: state.sessions,
+      tabs: tabs,
+      activeId: sessionId,
+      activeTabId: tab.id,
+    );
+    await _persist();
+    return tab;
+  }
+
+  Future<void> removeTab(String tabId) async {
+    final tab = state.tabById(tabId);
+    if (tab == null) return;
+    if (tab.isMain) {
+      await remove(tab.sessionId);
+      return;
+    }
+
+    final oldIndex = state.tabs.indexOf(tab);
+    final tabs = [...state.tabs]..removeAt(oldIndex);
+    final activeTabId = state.activeTabId == tabId
+        ? _tabBeforeRemoval(tabs, oldIndex).id
+        : state.activeTabId;
+    final activeTab = tabs.firstWhere((item) => item.id == activeTabId);
+    state = SessionState(
+      sessions: state.sessions,
+      tabs: tabs,
+      activeId: activeTab.sessionId,
+      activeTabId: activeTab.id,
+    );
     await _persist();
   }
 
@@ -141,11 +288,26 @@ class SessionController extends StateNotifier<SessionState> {
     if (index < 0) return;
 
     final sessions = [...state.sessions]..removeAt(index);
-    final activeId = state.activeId == id
-        ? sessions[index == 0 ? 0 : index - 1].id
-        : state.activeId;
-    state = SessionState(sessions: sessions, activeId: activeId);
+    final tabIndex = state.tabs.indexWhere((tab) => tab.id == id);
+    final tabs = state.tabs
+        .where((tab) => tab.sessionId != id)
+        .toList(growable: false);
+    final activeTabId = state.activeId == id
+        ? _tabBeforeRemoval(tabs, tabIndex).id
+        : state.activeTabId;
+    final activeTab = tabs.firstWhere((tab) => tab.id == activeTabId);
+    state = SessionState(
+      sessions: sessions,
+      tabs: tabs,
+      activeId: activeTab.sessionId,
+      activeTabId: activeTab.id,
+    );
     await _persist();
+  }
+
+  SessionTab _tabBeforeRemoval(List<SessionTab> tabs, int oldIndex) {
+    final index = (oldIndex - 1).clamp(0, tabs.length - 1);
+    return tabs[index];
   }
 
   Future<void> _persist() {
@@ -168,12 +330,17 @@ class SessionController extends StateNotifier<SessionState> {
     final timestamp = DateTime.now().microsecondsSinceEpoch;
     var id = 'session-$timestamp';
     var suffix = 0;
-    while (state.sessionById(id) != null) {
+    while (state.sessionById(id) != null || state.tabById(id) != null) {
       suffix++;
       id = 'session-$timestamp-$suffix';
     }
     return id;
   }
+
+  static List<SessionTab> _mainTabs(List<DockyardSession> sessions) => [
+    for (final session in sessions)
+      SessionTab(id: session.id, sessionId: session.id, isMain: true),
+  ];
 }
 
 final preferencesProvider = Provider<Preferences>((ref) {

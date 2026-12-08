@@ -38,9 +38,12 @@ class OverviewPage extends ConsumerWidget {
               'Add the daemon URL and admin token in Settings. Dockyard signs '
               'in automatically and keeps the dashboard live in the background.',
           action: FilledButton.icon(
-            onPressed: () =>
-                ref.read(selectedSectionProvider(sessionId).notifier).state =
-                    AppSection.settings,
+            onPressed: () => ref
+                .read(sessionControllerProvider.notifier)
+                .setTabSection(
+                  ref.read(navigationTabIdProvider),
+                  AppSection.settings,
+                ),
             icon: const Icon(Icons.tune_rounded),
             label: const Text('Open settings'),
           ),
@@ -127,11 +130,12 @@ class OverviewPage extends ConsumerWidget {
                   : '${live.runningContainers} running · '
                         '${live.containers.length} total',
               trailing: TextButton.icon(
-                onPressed: () =>
-                    ref
-                            .read(selectedSectionProvider(sessionId).notifier)
-                            .state =
-                        AppSection.containers,
+                onPressed: () => ref
+                    .read(sessionControllerProvider.notifier)
+                    .setTabSection(
+                      ref.read(navigationTabIdProvider),
+                      AppSection.containers,
+                    ),
                 icon: const Icon(Icons.arrow_forward_rounded, size: 18),
                 label: const Text('View all'),
               ),

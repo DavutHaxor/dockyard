@@ -60,9 +60,12 @@ class _ProcessesPageState extends ConsumerState<ProcessesPage> {
           message:
               'Connect to your daemon to view processes running on the host.',
           action: FilledButton.icon(
-            onPressed: () =>
-                ref.read(selectedSectionProvider(sessionId).notifier).state =
-                    AppSection.settings,
+            onPressed: () => ref
+                .read(sessionControllerProvider.notifier)
+                .setTabSection(
+                  ref.read(navigationTabIdProvider),
+                  AppSection.settings,
+                ),
             icon: const Icon(Icons.tune_rounded),
             label: const Text('Open settings'),
           ),
