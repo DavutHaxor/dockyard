@@ -219,7 +219,6 @@ class _HealthBanner extends StatelessWidget {
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: color.withValues(alpha: 0.32)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -371,9 +370,6 @@ class _SystemCard extends StatelessWidget {
             color: scheme.surfaceContainerLow,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(18),
-              side: BorderSide(
-                color: scheme.outlineVariant.withValues(alpha: 0.55),
-              ),
             ),
             child: Padding(
               padding: const EdgeInsets.all(padding),
@@ -518,12 +514,7 @@ class _ContainerPreview extends StatelessWidget {
         margin: EdgeInsets.zero,
         elevation: 0,
         color: scheme.surfaceContainerLow,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: BorderSide(
-            color: scheme.outlineVariant.withValues(alpha: 0.55),
-          ),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         child: Padding(
           padding: const EdgeInsets.all(20),
           child: Row(
@@ -556,10 +547,7 @@ class _ContainerPreview extends StatelessWidget {
       elevation: 0,
       color: scheme.surfaceContainerLow,
       clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.55)),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       child: Column(
         children: [
           for (var index = 0; index < preview.length; index++) ...[
