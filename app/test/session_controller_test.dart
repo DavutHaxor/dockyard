@@ -21,7 +21,7 @@ void main() {
     expect(session.settings.serverUrl, 'http://192.168.1.20:8080');
     expect(session.settings.adminToken, '0123456789abcdef');
     expect(session.settings.isConfigured, isTrue);
-    expect(session.displayName, '192.168.1.20:8080');
+    expect(session.displayName, 'Dockyard');
   });
 
   test('adds, updates, selects, and persists sessions', () async {
@@ -124,5 +124,14 @@ void main() {
     expect(session.displayName, '192.168.1.10:8080');
     expect(session.hostLabel, '192.168.1.10:8080');
     expect(session.copyWith(name: 'NAS').displayName, 'NAS');
+
+    const defaultSession = DockyardSession(
+      id: 'default',
+      settings: DockyardSettings(
+        serverUrl: 'http://192.168.1.10:8080/',
+        adminToken: '0123456789abcdef',
+      ),
+    );
+    expect(defaultSession.displayName, 'Dockyard');
   });
 }

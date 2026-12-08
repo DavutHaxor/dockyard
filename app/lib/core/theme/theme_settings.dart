@@ -24,7 +24,7 @@ class AppThemeState {
 
   /// Chromatic backgrounds max out at `0.25`; black spans `0` to `1`, while
   /// white spans `0.6` to `1`. Each range has six slider stops.
-  static const defaultBackgroundIntensity = 0.20;
+  static const defaultBackgroundIntensity = 0.0;
   static const maxBackgroundIntensity = 0.25;
   static const backgroundIntensityDivisions = 5;
   static const maxNeutralBackgroundIntensity = 1.0;
@@ -171,8 +171,8 @@ abstract final class ThemePalette {
     white,
   ];
 
-  static const defaultBackground = blue;
-  static const defaultAccent = blue;
+  static const defaultBackground = cyan;
+  static const defaultAccent = cyan;
 
   static ThemeColorChoice background(String? id) =>
       _find(colors, id, defaultBackground);

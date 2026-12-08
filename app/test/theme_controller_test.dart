@@ -8,13 +8,13 @@ import 'package:material_ui/material_ui.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('defaults to a blue background and accent', () async {
+  test('defaults to a cyan background and accent', () async {
     final preferences = MemoryPreferences();
     final controller = ThemeController(preferences);
     addTearDown(controller.dispose);
 
-    expect(controller.state.background.id, 'blue');
-    expect(controller.state.accent.id, 'blue');
+    expect(controller.state.background.id, 'cyan');
+    expect(controller.state.accent.id, 'cyan');
     expect(
       controller.state.backgroundIntensity,
       AppThemeState.defaultBackgroundIntensity,
@@ -120,7 +120,7 @@ void main() {
     await controller.selectBackground(ThemePalette.black);
     await controller.selectAccent(ThemePalette.black);
     expect(controller.state.background.id, 'black');
-    expect(controller.state.accent.id, 'blue');
+    expect(controller.state.accent.id, 'cyan');
 
     await controller.selectAccent(ThemePalette.white);
     await controller.selectBackground(ThemePalette.white);
@@ -141,8 +141,8 @@ void main() {
     final controller = ThemeController(preferences);
     addTearDown(controller.dispose);
 
-    expect(controller.state.background.id, 'blue');
-    expect(controller.state.accent.id, 'blue');
+    expect(controller.state.background.id, 'cyan');
+    expect(controller.state.accent.id, 'cyan');
   });
 
   test('accent and background independently affect the theme', () {

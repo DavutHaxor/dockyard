@@ -230,7 +230,7 @@ class FilePreferences implements Preferences {
       result[ConfigKeys.sessions] = [
         {
           'id': 'default',
-          'name': '',
+          'name': 'Dockyard',
           if (serverUrl is String) 'server_url': serverUrl,
           if (adminToken is String) 'admin_token': adminToken,
         },

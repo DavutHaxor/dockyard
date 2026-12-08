@@ -80,7 +80,11 @@ class SessionController extends StateNotifier<SessionState> {
           : DockyardSettings.defaultServerUrl,
       adminToken: legacyAdminToken is String ? legacyAdminToken : '',
     ).normalized();
-    final session = DockyardSession(id: 'default', settings: legacySettings);
+    final session = DockyardSession(
+      id: 'default',
+      name: 'Dockyard',
+      settings: legacySettings,
+    );
     return SessionState(sessions: [session], activeId: session.id);
   }
 

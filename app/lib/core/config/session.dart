@@ -16,11 +16,12 @@ class DockyardSession {
   final String name;
   final DockyardSettings settings;
 
-  /// The label shown in the session tab. A custom name wins; otherwise the
-  /// daemon host is used so tabs stay recognisable without extra setup.
+  /// The label shown in the session tab. A custom name wins; the default
+  /// session uses Dockyard, and other sessions fall back to their daemon host.
   String get displayName {
     final custom = name.trim();
     if (custom.isNotEmpty) return custom;
+    if (id == 'default') return 'Dockyard';
     final uri = Uri.tryParse(settings.normalizedServerUrl);
     if (uri == null || uri.host.isEmpty) return 'Dockyard';
     return uri.hasPort ? '${uri.host}:${uri.port}' : uri.host;
