@@ -50,14 +50,7 @@ class _SessionTabsState extends ConsumerState<SessionTabs> {
 
     return Container(
       height: 54,
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
-        border: Border(
-          bottom: BorderSide(
-            color: scheme.outlineVariant.withValues(alpha: 0.6),
-          ),
-        ),
-      ),
+      color: scheme.surfaceContainerLow,
       child: Row(
         children: [
           Expanded(
@@ -83,10 +76,8 @@ class _SessionTabsState extends ConsumerState<SessionTabs> {
                   child: SingleChildScrollView(
                     controller: _scroll,
                     scrollDirection: Axis.horizontal,
-                    // The 1 px bottom border is part of the container's 54 px
-                    // height, so the scrollable area is 53 px tall. A 7/6 split
-                    // keeps the 40 px tabs visually centered.
-                    padding: const EdgeInsets.fromLTRB(8, 7, 8, 6),
+                    // A 7/7 split keeps the 40 px tabs vertically centered.
+                    padding: const EdgeInsets.fromLTRB(8, 7, 8, 7),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [

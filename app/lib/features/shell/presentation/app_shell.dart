@@ -15,6 +15,8 @@ import '../../overview/presentation/overview_page.dart';
 import '../../settings/presentation/settings_page.dart';
 import 'session_tabs.dart';
 
+const _menuContentRadius = Radius.circular(16);
+
 /// Desktop shell: session tabs across the top, then a permanent navigation rail
 /// for the active session's sections.
 class AppShell extends ConsumerWidget {
@@ -135,6 +137,7 @@ class _SessionShell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final section = ref.watch(selectedSectionProvider(sessionId));
+    final scheme = Theme.of(context).colorScheme;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -200,20 +203,31 @@ class _SessionShell extends ConsumerWidget {
                 ),
               ],
             ),
-            const VerticalDivider(width: 1),
             Expanded(
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  for (var index = 0; index < _pages.length; index++)
-                    Offstage(
-                      offstage: section.index != index,
-                      child: TickerMode(
-                        enabled: section.index == index,
-                        child: _pages[index],
-                      ),
+              child: ColoredBox(
+                color: scheme.surfaceContainerLow,
+                child: ClipRRect(
+                  borderRadius: const BorderRadius.only(
+                    topLeft: _menuContentRadius,
+                    bottomLeft: _menuContentRadius,
+                  ),
+                  child: ColoredBox(
+                    color: scheme.surface,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        for (var index = 0; index < _pages.length; index++)
+                          Offstage(
+                            offstage: section.index != index,
+                            child: TickerMode(
+                              enabled: section.index == index,
+                              child: _pages[index],
+                            ),
+                          ),
+                      ],
                     ),
-                ],
+                  ),
+                ),
               ),
             ),
           ],
