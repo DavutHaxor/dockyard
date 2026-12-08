@@ -8,9 +8,23 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('parses comma-separated debug options', () {
+    final none = DebugOptions.parse([]);
+    expect(none.fakeApi, isFalse);
+    expect(none.quitAfterLoad, isFalse);
     expect(DebugOptions.parse(['--debug=fake_api']).fakeApi, isTrue);
     expect(DebugOptions.parse(['--debug=,fake_api,']).fakeApi, isTrue);
     expect(DebugOptions.parse(['--other=value']).fakeApi, isFalse);
+    expect(
+      DebugOptions.parse(['--debug=quit_after_load']).quitAfterLoad,
+      isTrue,
+    );
+    final both = DebugOptions.parse(['--debug=fake_api,quit_after_load']);
+    expect(both.fakeApi, isTrue);
+    expect(both.quitAfterLoad, isTrue);
+    expect(
+      () => DebugOptions.parse(['--debug=unknown']),
+      throwsFormatException,
+    );
   });
 
   test(

@@ -36,6 +36,17 @@ another daemon, use the **+** button after the last session tab.
 The Linux window starts maximized. Press `F11` to toggle fullscreen, or
 `Escape` to leave it.
 
+### Debug options
+
+Pass `--debug=<option>` arguments to `main` (separate multiple options with
+commas):
+
+- `fake_api` — uses fixed local metrics, containers, logs, and processes.
+- `quit_after_load` — exits after the first frame is rendered. Useful for
+  verifying that startup and the initial UI complete without errors.
+
+Example: `--debug=fake_api,quit_after_load`.
+
 ## What the app does
 
 - **Sessions**: each top tab owns its own daemon connection. Tabs show a live

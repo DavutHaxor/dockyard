@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -20,4 +22,10 @@ Future<void> main(List<String> arguments) async {
       child: const DockyardApp(),
     ),
   );
+
+  if (debugOptions.quitAfterLoad) {
+    // Wait until the shell and its base widgets have been rendered once, then
+    // close the process. This is useful for smoke-testing startup automation.
+    WidgetsBinding.instance.addPostFrameCallback((_) => exit(0));
+  }
 }
