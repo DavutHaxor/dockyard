@@ -257,17 +257,17 @@ class _SessionTabsState extends ConsumerState<SessionTabs> {
                                       ),
                                     ),
                                   ),
+                              Padding(
+                                padding: const EdgeInsets.only(right: 4),
+                                child: _AddSessionButton(
+                                  onPressed: () => _addSession(context),
+                                ),
+                              ),
                             ],
                           ),
                         ),
                       ),
                     ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(right: 4),
-                  child: _AddSessionButton(
-                    onPressed: () => _addSession(context),
                   ),
                 ),
               ],

@@ -206,7 +206,7 @@ void main() {
       matching: find.text(name),
     );
     final start = tester.getCenter(tabFinder('Alpha'));
-    final end = tester.getCenter(tabFinder('Gamma'));
+    final end = tester.getCenter(_newSessionButton());
     final pointer = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await pointer.down(start);
     await pointer.moveTo(end);
@@ -220,6 +220,14 @@ void main() {
     expect(
       tester.getTopLeft(tabFinder('Beta')).dx,
       lessThan(tester.getTopLeft(tabFinder('Alpha')).dx),
+    );
+    expect(
+      tester.getTopLeft(tabFinder('Gamma')).dx,
+      lessThan(tester.getTopLeft(tabFinder('Alpha')).dx),
+    );
+    expect(
+      tester.getRect(_newSessionButton()).left,
+      greaterThan(tester.getRect(tabFinder('Alpha')).right),
     );
   });
 
