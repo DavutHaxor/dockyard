@@ -174,6 +174,15 @@ void main() {
             memoryBytes: 1048576,
             memoryPercent: 0.1,
           ),
+          HostProcess(
+            pid: 43,
+            user: 'daemon',
+            command: 'idle-worker',
+            runtimeSeconds: 300,
+            cpuPercent: 3,
+            memoryBytes: 2097152,
+            memoryPercent: 0.2,
+          ),
         ],
       );
 
@@ -196,6 +205,34 @@ void main() {
     expect(find.text('17%'), findsOneWidget);
     expect(find.text('1.0 MB'), findsOneWidget);
     expect(find.text('0.1%'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('worker --serve')).dy,
+      lessThan(tester.getTopLeft(find.text('idle-worker')).dy),
+    );
+
+    await tester.tap(find.text('CPU'));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.arrow_upward_rounded), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('idle-worker')).dy,
+      lessThan(tester.getTopLeft(find.text('worker --serve')).dy),
+    );
+
+    await tester.tap(find.text('MEMORY'));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.arrow_downward_rounded), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('idle-worker')).dy,
+      lessThan(tester.getTopLeft(find.text('worker --serve')).dy),
+    );
+
+    await tester.tap(find.text('MEMORY'));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.arrow_upward_rounded), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('worker --serve')).dy,
+      lessThan(tester.getTopLeft(find.text('idle-worker')).dy),
+    );
   });
 
   testWidgets('scrolls Settings over blank horizontal space', (tester) async {

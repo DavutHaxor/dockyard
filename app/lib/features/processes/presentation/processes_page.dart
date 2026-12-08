@@ -12,17 +12,7 @@ import '../../../shared/widgets/connection_banner.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../../shared/widgets/page_scaffold.dart';
 
-enum _ProcessSort {
-  cpu('CPU'),
-  memory('Memory'),
-  runtime('Runtime'),
-  pid('PID'),
-  user('User');
-
-  const _ProcessSort(this.label);
-
-  final String label;
-}
+enum _ProcessSort { cpu, memory, runtime, pid, user, command }
 
 class ProcessesPage extends ConsumerStatefulWidget {
   const ProcessesPage({super.key});
@@ -34,6 +24,7 @@ class ProcessesPage extends ConsumerStatefulWidget {
 class _ProcessesPageState extends ConsumerState<ProcessesPage> {
   final _search = TextEditingController();
   _ProcessSort _sort = _ProcessSort.cpu;
+  bool _ascending = false;
   bool _refreshing = false;
 
   @override
@@ -104,13 +95,11 @@ class _ProcessesPageState extends ConsumerState<ProcessesPage> {
             ),
           _ProcessControls(
             controller: _search,
-            sort: _sort,
             onSearchChanged: (_) => setState(() {}),
             onClearSearch: () {
               _search.clear();
               setState(() {});
             },
-            onSortChanged: (sort) => setState(() => _sort = sort),
           ),
           const SizedBox(height: 14),
           Expanded(
@@ -120,7 +109,12 @@ class _ProcessesPageState extends ConsumerState<ProcessesPage> {
                     live: live,
                     searching: _search.text.trim().isNotEmpty,
                   )
-                : _ProcessTable(processes: visibleProcesses),
+                : _ProcessTable(
+                    processes: visibleProcesses,
+                    sort: _sort,
+                    ascending: _ascending,
+                    onSortChanged: _selectSort,
+                  ),
           ),
         ],
       ),
@@ -138,18 +132,35 @@ class _ProcessesPageState extends ConsumerState<ProcessesPage> {
 
     result.sort((a, b) {
       final comparison = switch (_sort) {
-        _ProcessSort.cpu => b.cpuPercent.compareTo(a.cpuPercent),
-        _ProcessSort.memory => b.memoryBytes.compareTo(a.memoryBytes),
-        _ProcessSort.runtime => b.runtimeSeconds.compareTo(a.runtimeSeconds),
+        _ProcessSort.cpu => a.cpuPercent.compareTo(b.cpuPercent),
+        _ProcessSort.memory => a.memoryBytes.compareTo(b.memoryBytes),
+        _ProcessSort.runtime => a.runtimeSeconds.compareTo(b.runtimeSeconds),
         _ProcessSort.pid => a.pid.compareTo(b.pid),
         _ProcessSort.user => a.user.toLowerCase().compareTo(
           b.user.toLowerCase(),
         ),
+        _ProcessSort.command => a.command.toLowerCase().compareTo(
+          b.command.toLowerCase(),
+        ),
       };
-      return comparison != 0 ? comparison : a.pid.compareTo(b.pid);
+      final orderedComparison = _ascending ? comparison : -comparison;
+      return orderedComparison != 0
+          ? orderedComparison
+          : a.pid.compareTo(b.pid);
     });
 
     return result;
+  }
+
+  void _selectSort(_ProcessSort sort) {
+    setState(() {
+      if (_sort == sort) {
+        _ascending = !_ascending;
+      } else {
+        _sort = sort;
+        _ascending = false;
+      }
+    });
   }
 
   Widget _emptyProcesses({
@@ -228,83 +239,55 @@ class _ProcessesPageState extends ConsumerState<ProcessesPage> {
 class _ProcessControls extends StatelessWidget {
   const _ProcessControls({
     required this.controller,
-    required this.sort,
     required this.onSearchChanged,
     required this.onClearSearch,
-    required this.onSortChanged,
   });
 
   final TextEditingController controller;
-  final _ProcessSort sort;
   final ValueChanged<String> onSearchChanged;
   final VoidCallback onClearSearch;
-  final ValueChanged<_ProcessSort> onSortChanged;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
 
-    return Row(
-      children: [
-        Expanded(
-          child: TextField(
-            controller: controller,
-            onChanged: onSearchChanged,
-            decoration: InputDecoration(
-              hintText: 'Search PID, user, or command',
-              prefixIcon: const Icon(Icons.search_rounded),
-              suffixIcon: controller.text.isEmpty
-                  ? null
-                  : IconButton(
-                      tooltip: 'Clear search',
-                      onPressed: onClearSearch,
-                      icon: const Icon(Icons.close_rounded),
-                    ),
-              isDense: true,
-              filled: true,
-              fillColor: scheme.surfaceContainerLow,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide.none,
+    return TextField(
+      controller: controller,
+      onChanged: onSearchChanged,
+      decoration: InputDecoration(
+        hintText: 'Search PID, user, or command',
+        prefixIcon: const Icon(Icons.search_rounded),
+        suffixIcon: controller.text.isEmpty
+            ? null
+            : IconButton(
+                tooltip: 'Clear search',
+                onPressed: onClearSearch,
+                icon: const Icon(Icons.close_rounded),
               ),
-            ),
-          ),
+        isDense: true,
+        filled: true,
+        fillColor: scheme.surfaceContainerLow,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide.none,
         ),
-        const SizedBox(width: 12),
-        PopupMenuButton<_ProcessSort>(
-          tooltip: 'Sort processes',
-          onSelected: onSortChanged,
-          itemBuilder: (context) => [
-            for (final option in _ProcessSort.values)
-              PopupMenuItem(value: option, child: Text(option.label)),
-          ],
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              border: Border.all(color: scheme.outlineVariant),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.sort_rounded, size: 18),
-                  const SizedBox(width: 8),
-                  Text(sort.label),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ],
+      ),
     );
   }
 }
 
 class _ProcessTable extends StatelessWidget {
-  const _ProcessTable({required this.processes});
+  const _ProcessTable({
+    required this.processes,
+    required this.sort,
+    required this.ascending,
+    required this.onSortChanged,
+  });
 
   final List<HostProcess> processes;
+  final _ProcessSort sort;
+  final bool ascending;
+  final ValueChanged<_ProcessSort> onSortChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -325,7 +308,11 @@ class _ProcessTable extends StatelessWidget {
               ),
               child: Column(
                 children: [
-                  const _ProcessHeader(),
+                  _ProcessHeader(
+                    sort: sort,
+                    ascending: ascending,
+                    onSortChanged: onSortChanged,
+                  ),
                   const Divider(height: 1),
                   Expanded(
                     child: ListView.separated(
@@ -346,7 +333,15 @@ class _ProcessTable extends StatelessWidget {
 }
 
 class _ProcessHeader extends StatelessWidget {
-  const _ProcessHeader();
+  const _ProcessHeader({
+    required this.sort,
+    required this.ascending,
+    required this.onSortChanged,
+  });
+
+  final _ProcessSort sort;
+  final bool ascending;
+  final ValueChanged<_ProcessSort> onSortChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -359,40 +354,134 @@ class _ProcessHeader extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
       child: Row(
         children: [
-          _HeaderCell('PID', width: 64, style: style),
-          _HeaderCell('USER', width: 112, style: style),
-          Expanded(child: Text('COMMAND', style: style)),
-          _HeaderCell('RUNTIME', width: 90, style: style, alignEnd: true),
-          _HeaderCell('CPU', width: 76, style: style, alignEnd: true),
-          _HeaderCell('MEMORY', width: 132, style: style, alignEnd: true),
+          _SortableHeaderCell(
+            label: 'PID',
+            value: _ProcessSort.pid,
+            width: 64,
+            style: style,
+            sort: sort,
+            ascending: ascending,
+            onSortChanged: onSortChanged,
+          ),
+          _SortableHeaderCell(
+            label: 'USER',
+            value: _ProcessSort.user,
+            width: 112,
+            style: style,
+            sort: sort,
+            ascending: ascending,
+            onSortChanged: onSortChanged,
+          ),
+          Expanded(
+            child: _SortableHeaderCell(
+              label: 'COMMAND',
+              value: _ProcessSort.command,
+              style: style,
+              sort: sort,
+              ascending: ascending,
+              onSortChanged: onSortChanged,
+            ),
+          ),
+          _SortableHeaderCell(
+            label: 'RUNTIME',
+            value: _ProcessSort.runtime,
+            width: 90,
+            style: style,
+            alignEnd: true,
+            sort: sort,
+            ascending: ascending,
+            onSortChanged: onSortChanged,
+          ),
+          _SortableHeaderCell(
+            label: 'CPU',
+            value: _ProcessSort.cpu,
+            width: 76,
+            style: style,
+            alignEnd: true,
+            sort: sort,
+            ascending: ascending,
+            onSortChanged: onSortChanged,
+          ),
+          _SortableHeaderCell(
+            label: 'MEMORY',
+            value: _ProcessSort.memory,
+            width: 132,
+            style: style,
+            alignEnd: true,
+            sort: sort,
+            ascending: ascending,
+            onSortChanged: onSortChanged,
+          ),
         ],
       ),
     );
   }
 }
 
-class _HeaderCell extends StatelessWidget {
-  const _HeaderCell(
-    this.label, {
-    required this.width,
+class _SortableHeaderCell extends StatelessWidget {
+  const _SortableHeaderCell({
+    required this.label,
+    required this.value,
+    this.width,
     required this.style,
+    required this.sort,
+    required this.ascending,
+    required this.onSortChanged,
     this.alignEnd = false,
   });
 
   final String label;
-  final double width;
+  final _ProcessSort value;
+  final double? width;
   final TextStyle? style;
+  final _ProcessSort sort;
+  final bool ascending;
+  final ValueChanged<_ProcessSort> onSortChanged;
   final bool alignEnd;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    width: width,
-    child: Text(
-      label,
-      textAlign: alignEnd ? TextAlign.end : TextAlign.start,
-      style: style,
-    ),
-  );
+  Widget build(BuildContext context) {
+    final selected = sort == value;
+    final scheme = Theme.of(context).colorScheme;
+
+    return SizedBox(
+      width: width,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(6),
+        onTap: () => onSortChanged(value),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+          child: Row(
+            mainAxisAlignment: alignEnd
+                ? MainAxisAlignment.end
+                : MainAxisAlignment.start,
+            children: [
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: selected
+                      ? style?.copyWith(color: scheme.primary)
+                      : style,
+                ),
+              ),
+              if (selected) ...[
+                const SizedBox(width: 4),
+                Icon(
+                  ascending
+                      ? Icons.arrow_upward_rounded
+                      : Icons.arrow_downward_rounded,
+                  size: 15,
+                  color: scheme.primary,
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _ProcessRow extends StatelessWidget {
@@ -421,14 +510,11 @@ class _ProcessRow extends StatelessWidget {
             muted: true,
           ),
           Expanded(
-            child: Tooltip(
-              message: process.command,
-              child: Text(
-                process.command.isEmpty ? '—' : process.command,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodyMedium,
-              ),
+            child: Text(
+              process.command.isEmpty ? '—' : process.command,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodyMedium,
             ),
           ),
           _ValueCell(
