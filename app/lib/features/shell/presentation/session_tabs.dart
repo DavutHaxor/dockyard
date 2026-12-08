@@ -38,6 +38,10 @@ class _SessionTabsState extends ConsumerState<SessionTabs> {
   Widget build(BuildContext context) {
     final state = ref.watch(sessionControllerProvider);
     final scheme = Theme.of(context).colorScheme;
+    final navigationRailWidth = MediaQuery.sizeOf(context).width >= 1080
+        ? 232.0
+        : 80.0;
+    final tabWidth = navigationRailWidth - 2 * 8.0;
 
     if (_lastActiveId != state.activeId) {
       _lastActiveId = state.activeId;
@@ -92,6 +96,7 @@ class _SessionTabsState extends ConsumerState<SessionTabs> {
                             child: _SessionTab(
                               key: _keyFor(session.id),
                               session: session,
+                              width: tabWidth,
                               active: session.id == state.activeId,
                               canClose: state.sessions.length > 1,
                               onSelect: () => unawaited(
@@ -211,6 +216,7 @@ class _SessionTab extends ConsumerWidget {
   const _SessionTab({
     super.key,
     required this.session,
+    required this.width,
     required this.active,
     required this.canClose,
     required this.onSelect,
@@ -218,6 +224,7 @@ class _SessionTab extends ConsumerWidget {
   });
 
   final DockyardSession session;
+  final double width;
   final bool active;
   final bool canClose;
   final VoidCallback onSelect;
@@ -251,7 +258,7 @@ class _SessionTab extends ConsumerWidget {
             borderRadius: BorderRadius.circular(10),
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 140),
-              width: 196,
+              width: width,
               height: 40,
               padding: const EdgeInsets.fromLTRB(12, 0, 6, 0),
               decoration: BoxDecoration(

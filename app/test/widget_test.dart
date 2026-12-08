@@ -640,7 +640,7 @@ void main() {
     await _pumpApp(
       tester,
       preferences: _sessionsConfig([
-        for (var index = 1; index <= 10; index++) 'Session $index',
+        for (var index = 1; index <= 20; index++) 'Session $index',
       ]),
     );
     await tester.pumpAndSettle();
@@ -666,5 +666,33 @@ void main() {
 
     expect(tab.height, 40);
     expect(tab.center.dy, closeTo(strip.center.dy, 0.5));
+  });
+
+  testWidgets('sizes each session tab to the navigation rail width', (
+    tester,
+  ) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(1600, 900);
+    addTearDown(() {
+      tester.view
+        ..resetPhysicalSize()
+        ..resetDevicePixelRatio();
+    });
+    await _pumpApp(tester, preferences: _sessionsConfig(['Alpha']));
+
+    Finder tabContainer() => find
+        .ancestor(
+          of: find.text('Alpha'),
+          matching: find.byType(AnimatedContainer),
+        )
+        .first;
+
+    expect(tester.getSize(tabContainer()).width, 216);
+
+    tester.view.physicalSize = const Size(800, 900);
+    await tester.pumpAndSettle();
+
+    expect(tester.getSize(tabContainer()).width, 64);
   });
 }
