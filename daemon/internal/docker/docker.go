@@ -119,6 +119,15 @@ func IsNotFound(err error) bool {
 	return errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound
 }
 
+// IsUnavailable reports whether err means the Docker Engine could not be
+// reached at all, for example because the socket or host is missing. Read-only
+// callers treat this as "no containers" so the daemon can keep serving metrics
+// and processes on hosts without Docker.
+func IsUnavailable(err error) bool {
+	var apiErr *APIError
+	return err != nil && !errors.As(err, &apiErr)
+}
+
 // Client speaks the Docker Engine API over a Unix socket or verified HTTPS.
 type Client struct {
 	httpClient *http.Client

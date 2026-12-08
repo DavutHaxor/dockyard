@@ -215,6 +215,39 @@ func TestListContainers(t *testing.T) {
 	}
 }
 
+func TestListContainersWhenDockerUnavailable(t *testing.T) {
+	engine := &fakeEngine{listErr: errors.New("dial unix /var/run/docker.sock: no such file")}
+	server, _ := newTestServer(t, engine)
+	token := login(t, server)
+
+	resp := request(t, http.MethodGet, server.URL+"/api/v1/containers", token)
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+	var body struct {
+		Containers []docker.Container `json:"containers"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	if len(body.Containers) != 0 {
+		t.Fatalf("containers = %+v, want none", body.Containers)
+	}
+}
+
+func TestListContainersKeepsDockerAPIErrors(t *testing.T) {
+	engine := &fakeEngine{listErr: &docker.APIError{StatusCode: http.StatusInternalServerError, Message: "boom"}}
+	server, _ := newTestServer(t, engine)
+	token := login(t, server)
+
+	resp := request(t, http.MethodGet, server.URL+"/api/v1/containers", token)
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusBadGateway {
+		t.Fatalf("status = %d, want 502", resp.StatusCode)
+	}
+}
+
 func TestListContainerStats(t *testing.T) {
 	statsStore := stats.NewStore()
 	statsStore.Set([]stats.Sample{
@@ -591,6 +624,49 @@ func TestWebSocketSnapshot(t *testing.T) {
 	}
 	if len(event.Data.Processes) != 1 || event.Data.Processes[0].PID != 42 {
 		t.Errorf("processes = %+v", event.Data.Processes)
+	}
+}
+
+func TestWebSocketSnapshotWhenDockerUnavailable(t *testing.T) {
+	engine := &fakeEngine{listErr: errors.New("dial unix /var/run/docker.sock: no such file")}
+	server, _ := newTestServer(t, engine, metrics.Sample{CPUPercent: 7})
+	token := login(t, server)
+
+	wsURL := "ws" + strings.TrimPrefix(server.URL, "http") + "/api/v1/ws"
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	conn, _, err := websocket.Dial(ctx, wsURL, &websocket.DialOptions{
+		HTTPHeader: http.Header{"Authorization": {"Bearer " + token}},
+	})
+	if err != nil {
+		t.Fatalf("websocket dial: %v", err)
+	}
+	defer conn.CloseNow()
+
+	_, payload, err := conn.Read(ctx)
+	if err != nil {
+		t.Fatalf("websocket read: %v", err)
+	}
+
+	var event struct {
+		Type string `json:"type"`
+		Data struct {
+			Metrics    *metrics.Sample    `json:"metrics"`
+			Containers []docker.Container `json:"containers"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(payload, &event); err != nil {
+		t.Fatalf("decode event: %v", err)
+	}
+	if event.Type != "snapshot" {
+		t.Errorf("type = %q, want snapshot", event.Type)
+	}
+	if event.Data.Metrics == nil || event.Data.Metrics.CPUPercent != 7 {
+		t.Errorf("metrics = %+v", event.Data.Metrics)
+	}
+	if len(event.Data.Containers) != 0 {
+		t.Errorf("containers = %+v, want none", event.Data.Containers)
 	}
 }
 

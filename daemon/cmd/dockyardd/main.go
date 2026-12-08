@@ -68,7 +68,7 @@ func run() error {
 
 	pingCtx, cancelPing := context.WithTimeout(ctx, 5*time.Second)
 	if err := engine.Ping(pingCtx); err != nil {
-		logger.Warn("docker engine is not reachable yet; container endpoints will fail until it is", "error", err)
+		logger.Warn("docker engine is not reachable; Docker-based features will stay empty until it is", "error", err)
 	} else {
 		logger.Info("docker engine connected", "host", cfg.DockerHost)
 	}
@@ -170,6 +170,8 @@ func collectMetrics(ctx context.Context, logger *slog.Logger, collector *metrics
 }
 
 func collectContainerStats(ctx context.Context, logger *slog.Logger, collector *stats.Collector, statsStore *stats.Store, hub *ws.Hub, interval time.Duration) {
+	var lastErr string
+
 	refresh := func() {
 		// Docker can take a moment per container; cap the whole pass so a
 		// stalled engine cannot block collection forever.
@@ -177,8 +179,25 @@ func collectContainerStats(ctx context.Context, logger *slog.Logger, collector *
 		samples, err := collector.Sample(reqCtx)
 		cancel()
 		if err != nil {
-			logger.Warn("collect container stats", "error", err)
+			// Log repeated failures once, not every poll.
+			if err.Error() == lastErr {
+				return
+			}
+			lastErr = err.Error()
+			if docker.IsUnavailable(err) {
+				logger.Warn("docker unavailable; container stats will stay empty", "error", err)
+			} else {
+				logger.Warn("collect container stats", "error", err)
+			}
+			// Drop stale samples so clients do not keep showing containers
+			// that can no longer be reached.
+			statsStore.Set(nil)
+			hub.Broadcast("container_stats", []stats.Sample{})
 			return
+		}
+		if lastErr != "" {
+			logger.Info("docker container stats collection recovered")
+			lastErr = ""
 		}
 		statsStore.Set(samples)
 		hub.Broadcast("container_stats", samples)
@@ -210,12 +229,23 @@ func watchContainers(ctx context.Context, logger *slog.Logger, engine docker.Eng
 		if err != nil {
 			// Log repeated failures once, not every poll.
 			if err.Error() != lastErr {
-				logger.Warn("watch containers", "error", err)
+				if docker.IsUnavailable(err) {
+					logger.Warn("docker unavailable; container list will stay empty", "error", err)
+				} else {
+					logger.Warn("watch containers", "error", err)
+				}
 				lastErr = err.Error()
+				if docker.IsUnavailable(err) && len(last) > 0 {
+					last = []docker.Container{}
+					hub.Broadcast("containers", last)
+				}
 			}
 			return
 		}
-		lastErr = ""
+		if lastErr != "" {
+			logger.Info("docker container list recovered")
+			lastErr = ""
+		}
 		if reflect.DeepEqual(containers, last) {
 			return
 		}
@@ -247,7 +277,11 @@ func watchDockerEvents(ctx context.Context, logger *slog.Logger, engine docker.E
 		stream, err := engine.Events(ctx)
 		if err != nil {
 			if err.Error() != lastErr {
-				logger.Warn("watch Docker events", "error", err)
+				if docker.IsUnavailable(err) {
+					logger.Info("docker unavailable; container events are disabled", "error", err)
+				} else {
+					logger.Warn("watch Docker events", "error", err)
+				}
 				lastErr = err.Error()
 			}
 		} else {

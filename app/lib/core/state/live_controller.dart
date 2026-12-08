@@ -119,7 +119,13 @@ class LiveController extends StateNotifier<LiveState> {
     if (!_settings.isConfigured) return;
 
     try {
-      final containers = await _api.listContainers();
+      List<DockerContainer>? containers;
+      try {
+        containers = await _api.listContainers();
+      } on ApiException {
+        // Docker may not be installed or reachable. Keep the WebSocket's
+        // container list so metrics and processes can still refresh.
+      }
       final history = await _api.metricsHistory();
       Map<String, ContainerStats>? stats;
       try {
@@ -139,7 +145,7 @@ class LiveController extends StateNotifier<LiveState> {
       _update(
         (current) => current.copyWith(
           configured: true,
-          containers: containers,
+          containers: containers ?? current.containers,
           history: history.isEmpty ? current.history : _capHistory(history),
           containerStats: stats ?? current.containerStats,
           containerStatsHistory: stats == null

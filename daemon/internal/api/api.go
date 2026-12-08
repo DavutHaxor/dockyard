@@ -154,8 +154,13 @@ func (s *Server) handleListContainers(w http.ResponseWriter, r *http.Request) {
 
 	containers, err := s.engine.List(ctx)
 	if err != nil {
-		s.writeDockerError(w, "list containers", err)
-		return
+		if !docker.IsUnavailable(err) {
+			s.writeDockerError(w, "list containers", err)
+			return
+		}
+		// Docker is not installed or not reachable. The rest of the daemon
+		// still works, so report an empty list instead of failing the request.
+		s.logger.Debug("docker unavailable; returning no containers", "error", err)
 	}
 	if containers == nil {
 		containers = []docker.Container{}
@@ -304,7 +309,14 @@ func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 	containers, err := s.engine.List(ctx)
 	cancel()
 	if err != nil {
-		s.logger.Warn("list containers for websocket snapshot", "error", err)
+		if docker.IsUnavailable(err) {
+			s.logger.Debug(
+				"docker unavailable; websocket snapshot has no containers",
+				"error", err,
+			)
+		} else {
+			s.logger.Warn("list containers for websocket snapshot", "error", err)
+		}
 		containers = []docker.Container{}
 	}
 

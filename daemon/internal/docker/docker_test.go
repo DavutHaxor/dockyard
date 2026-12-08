@@ -353,6 +353,18 @@ func TestActionNotFound(t *testing.T) {
 	}
 }
 
+func TestIsUnavailable(t *testing.T) {
+	if IsUnavailable(nil) {
+		t.Fatal("IsUnavailable(nil) = true, want false")
+	}
+	if !IsUnavailable(errors.New("dial unix /var/run/docker.sock: no such file or directory")) {
+		t.Fatal("connection error should be unavailable")
+	}
+	if IsUnavailable(&APIError{StatusCode: http.StatusInternalServerError, Message: "boom"}) {
+		t.Fatal("Docker API error should not be unavailable")
+	}
+}
+
 func TestUnixSocket(t *testing.T) {
 	socket := filepath.Join(t.TempDir(), "docker.sock")
 	listener, err := net.Listen("unix", socket)

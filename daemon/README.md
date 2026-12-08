@@ -13,8 +13,10 @@ go run ./cmd/dockyardd
 ```
 
 It needs read access to `/var/run/docker.sock` for containers and to `/proc` for
-metrics. Docker being down is not fatal: the HTTP API starts, metrics work, and
-container routes answer `502` until the socket comes back.
+metrics. Docker being down is not fatal: the HTTP API starts, metrics and
+processes keep working, and container lists and stats stay empty until the
+socket comes back. Container actions and logs still return an error while
+Docker is unavailable, because they cannot be served without it.
 
 ## Configuration
 
