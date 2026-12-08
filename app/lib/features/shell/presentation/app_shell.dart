@@ -6,7 +6,6 @@ import '../../../core/config/session_controller.dart';
 import '../../../core/state/live_controller.dart';
 import '../../../core/state/navigation.dart';
 import '../../../shared/widgets/status_pill.dart';
-import '../../alerts/presentation/alerts_page.dart';
 import '../../containers/presentation/containers_page.dart';
 import '../../events/presentation/events_page.dart';
 import '../../logs/presentation/logs_page.dart';
@@ -137,11 +136,10 @@ class _SessionShellState extends ConsumerState<_SessionShell> {
     ProcessesPage(),
     MetricsPage(),
     EventsPage(),
-    AlertsPage(),
     SettingsPage(),
   ];
 
-  final _destinationKeys = List<GlobalKey>.generate(8, (_) => GlobalKey());
+  final _destinationKeys = List<GlobalKey>.generate(7, (_) => GlobalKey());
   int? _hoveredIndex;
 
   void _updateHoveredDestination(Offset position) {
@@ -276,20 +274,12 @@ class _SessionShellState extends ConsumerState<_SessionShell> {
                         hovered: _hoveredIndex == 5,
                       ),
                       _navigationDestination(
-                        'Alerts',
-                        Icons.notifications_none_rounded,
-                        Icons.notifications_active_rounded,
-                        hoverColor,
-                        _destinationKeys[6],
-                        hovered: _hoveredIndex == 6,
-                      ),
-                      _navigationDestination(
                         'Settings',
                         Icons.tune_outlined,
                         Icons.tune_rounded,
                         hoverColor,
-                        _destinationKeys[7],
-                        hovered: _hoveredIndex == 7,
+                        _destinationKeys[6],
+                        hovered: _hoveredIndex == 6,
                       ),
                     ],
                   ),

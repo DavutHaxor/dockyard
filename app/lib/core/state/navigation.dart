@@ -7,7 +7,6 @@ enum AppSection {
   processes,
   metrics,
   events,
-  alerts,
   settings,
 }
 
