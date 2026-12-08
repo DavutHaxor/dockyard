@@ -120,11 +120,16 @@ class AppShell extends ConsumerWidget {
   }
 }
 
-class _SessionShell extends ConsumerWidget {
+class _SessionShell extends ConsumerStatefulWidget {
   const _SessionShell({super.key, required this.sessionId});
 
   final String sessionId;
 
+  @override
+  ConsumerState<_SessionShell> createState() => _SessionShellState();
+}
+
+class _SessionShellState extends ConsumerState<_SessionShell> {
   static const _pages = <Widget>[
     OverviewPage(),
     ContainersPage(),
@@ -136,10 +141,45 @@ class _SessionShell extends ConsumerWidget {
     SettingsPage(),
   ];
 
+  final _destinationKeys = List<GlobalKey>.generate(8, (_) => GlobalKey());
+  int? _hoveredIndex;
+
+  void _updateHoveredDestination(Offset position) {
+    final centers = <double>[];
+    for (final key in _destinationKeys) {
+      final renderObject = key.currentContext?.findRenderObject();
+      if (renderObject is! RenderBox || !renderObject.hasSize) return;
+      centers.add(
+        renderObject.localToGlobal(renderObject.size.center(Offset.zero)).dy,
+      );
+    }
+
+    for (var index = 0; index < centers.length; index++) {
+      final lowerBound = index == 0
+          ? centers[index] - (centers[index + 1] - centers[index]) / 2
+          : (centers[index - 1] + centers[index]) / 2;
+      final upperBound = index == centers.length - 1
+          ? centers[index] + (centers[index] - centers[index - 1]) / 2
+          : (centers[index] + centers[index + 1]) / 2;
+      if (position.dy >= lowerBound && position.dy < upperBound) {
+        if (_hoveredIndex != index) setState(() => _hoveredIndex = index);
+        return;
+      }
+    }
+    if (_hoveredIndex != null) setState(() => _hoveredIndex = null);
+  }
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
+    final sessionId = widget.sessionId;
     final section = ref.watch(selectedSectionProvider(sessionId));
     final scheme = Theme.of(context).colorScheme;
+    final hoverColor = scheme.primary.withValues(alpha: 0.08);
+    final railTheme = Theme.of(context).copyWith(
+      colorScheme: scheme.copyWith(
+        primary: scheme.primary.withValues(alpha: 0),
+      ),
+    );
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -147,73 +187,113 @@ class _SessionShell extends ConsumerWidget {
         final showLabels = constraints.maxHeight >= 760;
         return Row(
           children: [
-            TooltipVisibility(
-              visible: false,
-              child: NavigationRail(
-                extended: extended,
-                minExtendedWidth: 232,
-                selectedIndex: section.index,
-                labelType: extended
-                    ? NavigationRailLabelType.none
-                    : showLabels
-                    ? NavigationRailLabelType.all
-                    : NavigationRailLabelType.none,
-                leading: Padding(
-                  padding: EdgeInsets.fromLTRB(12, 4, 12, extended ? 4 : 6),
-                  child: _Brand(extended: extended),
+            MouseRegion(
+              onHover: (event) => _updateHoveredDestination(event.position),
+              onExit: (_) {
+                if (_hoveredIndex != null) {
+                  setState(() => _hoveredIndex = null);
+                }
+              },
+              child: Theme(
+                data: railTheme,
+                child: TooltipVisibility(
+                  visible: false,
+                  child: NavigationRail(
+                    extended: extended,
+                    minExtendedWidth: 232,
+                    selectedIndex: section.index,
+                    labelType: extended
+                        ? NavigationRailLabelType.none
+                        : showLabels
+                        ? NavigationRailLabelType.all
+                        : NavigationRailLabelType.none,
+                    leading: Padding(
+                      padding: EdgeInsets.fromLTRB(12, 4, 12, extended ? 4 : 6),
+                      child: _Brand(extended: extended),
+                    ),
+                    leadingAtTop: true,
+                    trailingAtBottom: true,
+                    trailing: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+                      child: _RailStatus(
+                        sessionId: sessionId,
+                        extended: extended,
+                      ),
+                    ),
+                    onDestinationSelected: (index) {
+                      ref
+                              .read(selectedSectionProvider(sessionId).notifier)
+                              .state =
+                          AppSection.values[index];
+                    },
+                    destinations: [
+                      _navigationDestination(
+                        'Overview',
+                        Icons.space_dashboard_outlined,
+                        Icons.space_dashboard_rounded,
+                        hoverColor,
+                        _destinationKeys[0],
+                        hovered: _hoveredIndex == 0,
+                      ),
+                      _navigationDestination(
+                        'Containers',
+                        Icons.inventory_2_outlined,
+                        Icons.inventory_2_rounded,
+                        hoverColor,
+                        _destinationKeys[1],
+                        hovered: _hoveredIndex == 1,
+                      ),
+                      _navigationDestination(
+                        'Logs',
+                        Icons.terminal_outlined,
+                        Icons.terminal_rounded,
+                        hoverColor,
+                        _destinationKeys[2],
+                        hovered: _hoveredIndex == 2,
+                      ),
+                      _navigationDestination(
+                        'Processes',
+                        Icons.memory_outlined,
+                        Icons.memory_rounded,
+                        hoverColor,
+                        _destinationKeys[3],
+                        hovered: _hoveredIndex == 3,
+                      ),
+                      _navigationDestination(
+                        'Metrics',
+                        Icons.insights_outlined,
+                        Icons.insights_rounded,
+                        hoverColor,
+                        _destinationKeys[4],
+                        hovered: _hoveredIndex == 4,
+                      ),
+                      _navigationDestination(
+                        'Events',
+                        Icons.event_note_outlined,
+                        Icons.event_note_rounded,
+                        hoverColor,
+                        _destinationKeys[5],
+                        hovered: _hoveredIndex == 5,
+                      ),
+                      _navigationDestination(
+                        'Alerts',
+                        Icons.notifications_none_rounded,
+                        Icons.notifications_active_rounded,
+                        hoverColor,
+                        _destinationKeys[6],
+                        hovered: _hoveredIndex == 6,
+                      ),
+                      _navigationDestination(
+                        'Settings',
+                        Icons.tune_outlined,
+                        Icons.tune_rounded,
+                        hoverColor,
+                        _destinationKeys[7],
+                        hovered: _hoveredIndex == 7,
+                      ),
+                    ],
+                  ),
                 ),
-                leadingAtTop: true,
-                trailingAtBottom: true,
-                trailing: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
-                  child: _RailStatus(sessionId: sessionId, extended: extended),
-                ),
-                onDestinationSelected: (index) {
-                  ref.read(selectedSectionProvider(sessionId).notifier).state =
-                      AppSection.values[index];
-                },
-                destinations: [
-                  _navigationDestination(
-                    'Overview',
-                    Icons.space_dashboard_outlined,
-                    Icons.space_dashboard_rounded,
-                  ),
-                  _navigationDestination(
-                    'Containers',
-                    Icons.inventory_2_outlined,
-                    Icons.inventory_2_rounded,
-                  ),
-                  _navigationDestination(
-                    'Logs',
-                    Icons.terminal_outlined,
-                    Icons.terminal_rounded,
-                  ),
-                  _navigationDestination(
-                    'Processes',
-                    Icons.memory_outlined,
-                    Icons.memory_rounded,
-                  ),
-                  _navigationDestination(
-                    'Metrics',
-                    Icons.insights_outlined,
-                    Icons.insights_rounded,
-                  ),
-                  _navigationDestination(
-                    'Events',
-                    Icons.event_note_outlined,
-                    Icons.event_note_rounded,
-                  ),
-                  _navigationDestination(
-                    'Alerts',
-                    Icons.notifications_none_rounded,
-                    Icons.notifications_active_rounded,
-                  ),
-                  _navigationDestination(
-                    'Settings',
-                    Icons.tune_outlined,
-                    Icons.tune_rounded,
-                  ),
-                ],
               ),
             ),
             Expanded(
@@ -254,11 +334,51 @@ NavigationRailDestination _navigationDestination(
   String label,
   IconData icon,
   IconData selectedIcon,
-) => NavigationRailDestination(
-  icon: Icon(icon),
-  selectedIcon: Icon(selectedIcon),
+  Color hoverColor,
+  GlobalKey iconKey, {
+  required bool hovered,
+}) => NavigationRailDestination(
+  icon: _InstantHoverIcon(
+    key: iconKey,
+    icon: icon,
+    hoverColor: hoverColor,
+    hovered: hovered,
+  ),
+  selectedIcon: _InstantHoverIcon(
+    key: iconKey,
+    icon: selectedIcon,
+    hoverColor: hoverColor,
+    hovered: hovered,
+  ),
   label: Text(label),
 );
+
+class _InstantHoverIcon extends StatelessWidget {
+  const _InstantHoverIcon({
+    super.key,
+    required this.icon,
+    required this.hoverColor,
+    required this.hovered,
+  });
+
+  final IconData icon;
+  final Color hoverColor;
+  final bool hovered;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 56,
+    height: 32,
+    child: DecoratedBox(
+      key: ValueKey('navigation-highlight-${icon.codePoint}'),
+      decoration: BoxDecoration(
+        color: hovered ? hoverColor : Colors.transparent,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Center(child: Icon(icon)),
+    ),
+  );
+}
 
 class _Brand extends StatelessWidget {
   const _Brand({required this.extended});

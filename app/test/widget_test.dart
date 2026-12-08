@@ -72,6 +72,47 @@ void main() {
     expect(find.text('Open settings'), findsOneWidget);
   });
 
+  testWidgets(
+    'navigation entry hover highlight updates instantly over icon or label',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(800, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await _pumpApp(tester);
+
+      final highlight = find.byKey(
+        ValueKey(
+          'navigation-highlight-${Icons.inventory_2_outlined.codePoint}',
+        ),
+      );
+      final box = tester.widget<DecoratedBox>(highlight);
+      expect((box.decoration as BoxDecoration).color, Colors.transparent);
+
+      final pointer = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await pointer.addPointer(location: tester.getCenter(highlight));
+      await pointer.moveTo(tester.getCenter(highlight));
+      await tester.pump();
+
+      final hovered = tester.widget<DecoratedBox>(highlight);
+      expect(
+        (hovered.decoration as BoxDecoration).color,
+        isNot(Colors.transparent),
+      );
+
+      final label = find.descendant(
+        of: find.byType(NavigationRail),
+        matching: find.text('Containers'),
+      );
+      await pointer.moveTo(tester.getCenter(label));
+      await tester.pump();
+      final hoveredLabel = tester.widget<DecoratedBox>(highlight);
+      expect(
+        (hoveredLabel.decoration as BoxDecoration).color,
+        isNot(Colors.transparent),
+      );
+      await pointer.removePointer();
+    },
+  );
+
   testWidgets('switches sections from the rail', (tester) async {
     await _pumpApp(tester);
 
