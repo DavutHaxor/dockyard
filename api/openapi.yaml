@@ -19,6 +19,7 @@ tags:
   - name: Auth
   - name: Containers
   - name: Metrics
+  - name: Processes
   - name: System
 
 paths:
@@ -130,6 +131,30 @@ paths:
                 $ref: '#/components/schemas/ContainerStatsList'
         '401':
           $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/processes:
+    get:
+      tags: [Processes]
+      summary: Get the latest host process snapshot
+      description: |
+        Returns visible host processes sampled from the configured procfs
+        path. CPU is measured since the preceding sample; the first sample
+        reports 0% CPU for each process.
+      responses:
+        '200':
+          description: Host process snapshot, ordered by CPU then memory usage.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProcessList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          description: No process sample has been collected yet.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /api/v1/containers/{id}/start:
     post:
@@ -283,8 +308,9 @@ paths:
       summary: Live updates over WebSocket
       description: |
         Upgrades to a WebSocket and immediately sends a `snapshot` event,
-        then `metrics` on every sample and `containers` whenever the container
-        list changes. See `websocket.md` for the message format.
+        then `metrics` and `processes` on every sample and `containers`
+        whenever the container list changes. See `websocket.md` for the message
+        format.
 
         Desktop clients send the session JWT in the Authorization header.
         Browser clients first request a short-lived, origin-bound ticket from
@@ -499,6 +525,52 @@ components:
           type: integer
           format: int64
           minimum: 0
+
+    ProcessList:
+      type: object
+      required: [processes]
+      properties:
+        processes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Process'
+
+    Process:
+      type: object
+      required:
+        - pid
+        - user
+        - command
+        - runtime_seconds
+        - cpu_percent
+        - memory_bytes
+        - memory_percent
+      properties:
+        pid:
+          type: integer
+          minimum: 1
+        user:
+          type: string
+          description: Username when available, otherwise the numeric UID.
+        command:
+          type: string
+          description: Process command line, truncated to 4096 bytes; arguments may contain sensitive values.
+        runtime_seconds:
+          type: number
+          minimum: 0
+        cpu_percent:
+          type: number
+          minimum: 0
+          description: CPU usage as a percentage of one core.
+        memory_bytes:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Resident memory size.
+        memory_percent:
+          type: number
+          minimum: 0
+          description: Resident memory as a percentage of host memory.
 
     Port:
       type: object

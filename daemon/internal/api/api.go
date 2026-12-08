@@ -19,6 +19,7 @@ import (
 	"github.com/DavutHaxor/dockyard/daemon/internal/auth"
 	"github.com/DavutHaxor/dockyard/daemon/internal/docker"
 	"github.com/DavutHaxor/dockyard/daemon/internal/metrics"
+	"github.com/DavutHaxor/dockyard/daemon/internal/processes"
 	"github.com/DavutHaxor/dockyard/daemon/internal/stats"
 	"github.com/DavutHaxor/dockyard/daemon/internal/store"
 	"github.com/DavutHaxor/dockyard/daemon/internal/ws"
@@ -37,25 +38,27 @@ var containerRef = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
 
 // Server wires the HTTP layer to the daemon's dependencies.
 type Server struct {
-	engine  docker.Engine
-	auth    *auth.Manager
-	store   *store.Store
-	stats   *stats.Store
-	hub     *ws.Hub
-	logger  *slog.Logger
-	tickets *websocketTicketStore
+	engine    docker.Engine
+	auth      *auth.Manager
+	store     *store.Store
+	stats     *stats.Store
+	processes *processes.Store
+	hub       *ws.Hub
+	logger    *slog.Logger
+	tickets   *websocketTicketStore
 }
 
 // New creates an API server.
-func New(engine docker.Engine, authManager *auth.Manager, sampleStore *store.Store, statsStore *stats.Store, hub *ws.Hub, logger *slog.Logger) *Server {
+func New(engine docker.Engine, authManager *auth.Manager, sampleStore *store.Store, statsStore *stats.Store, processStore *processes.Store, hub *ws.Hub, logger *slog.Logger) *Server {
 	return &Server{
-		engine:  engine,
-		auth:    authManager,
-		store:   sampleStore,
-		stats:   statsStore,
-		hub:     hub,
-		logger:  logger,
-		tickets: newWebSocketTicketStore(),
+		engine:    engine,
+		auth:      authManager,
+		store:     sampleStore,
+		stats:     statsStore,
+		processes: processStore,
+		hub:       hub,
+		logger:    logger,
+		tickets:   newWebSocketTicketStore(),
 	}
 }
 
@@ -68,6 +71,7 @@ func (s *Server) Handler() http.Handler {
 
 	mux.Handle("GET /api/v1/containers", s.authenticated(http.HandlerFunc(s.handleListContainers)))
 	mux.Handle("GET /api/v1/containers/stats", s.authenticated(http.HandlerFunc(s.handleListContainerStats)))
+	mux.Handle("GET /api/v1/processes", s.authenticated(http.HandlerFunc(s.handleListProcesses)))
 	mux.Handle("POST /api/v1/containers/{id}/start", s.authenticated(http.HandlerFunc(s.handleStart)))
 	mux.Handle("POST /api/v1/containers/{id}/stop", s.authenticated(http.HandlerFunc(s.handleStop)))
 	mux.Handle("POST /api/v1/containers/{id}/restart", s.authenticated(http.HandlerFunc(s.handleRestart)))
@@ -162,6 +166,15 @@ func (s *Server) handleListContainers(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleListContainerStats(w http.ResponseWriter, _ *http.Request) {
 	samples := s.stats.Snapshot()
 	writeJSON(w, http.StatusOK, map[string]any{"stats": samples})
+}
+
+func (s *Server) handleListProcesses(w http.ResponseWriter, _ *http.Request) {
+	processes, ok := s.processes.Latest()
+	if !ok {
+		writeError(w, http.StatusServiceUnavailable, "processes_unavailable", "no process sample collected yet")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"processes": processes})
 }
 
 func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
@@ -296,15 +309,17 @@ func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 	}
 
 	snapshot := struct {
-		Metrics        *metrics.Sample    `json:"metrics"`
-		History        []metrics.Sample   `json:"history"`
-		Containers     []docker.Container `json:"containers"`
-		ContainerStats []stats.Sample     `json:"container_stats"`
+		Metrics        *metrics.Sample     `json:"metrics"`
+		History        []metrics.Sample    `json:"history"`
+		Containers     []docker.Container  `json:"containers"`
+		ContainerStats []stats.Sample      `json:"container_stats"`
+		Processes      []processes.Process `json:"processes"`
 	}{
 		Metrics:        latest,
 		History:        s.store.History(0),
 		Containers:     containers,
 		ContainerStats: s.stats.Snapshot(),
+		Processes:      s.processes.Snapshot(),
 	}
 
 	s.hub.Serve(w, r, ws.Event{Type: "snapshot", Data: snapshot})

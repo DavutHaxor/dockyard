@@ -21,6 +21,7 @@ import (
 	"github.com/DavutHaxor/dockyard/daemon/internal/config"
 	"github.com/DavutHaxor/dockyard/daemon/internal/docker"
 	"github.com/DavutHaxor/dockyard/daemon/internal/metrics"
+	"github.com/DavutHaxor/dockyard/daemon/internal/processes"
 	"github.com/DavutHaxor/dockyard/daemon/internal/stats"
 	"github.com/DavutHaxor/dockyard/daemon/internal/store"
 	"github.com/DavutHaxor/dockyard/daemon/internal/ws"
@@ -58,6 +59,8 @@ func run() error {
 	authManager := auth.New(cfg.AdminToken, cfg.TokenTTL)
 	samples := store.New(cfg.HistorySize)
 	collector := metrics.NewCollector(cfg.ProcPath, cfg.DiskPath)
+	processCollector := processes.NewCollector(cfg.ProcPath)
+	processStore := processes.NewStore()
 	statsStore := stats.NewStore()
 	statsCollector := stats.NewCollector(engine)
 	hub := ws.NewHub(logger, cfg.AllowedOrigins...)
@@ -76,15 +79,21 @@ func run() error {
 	} else {
 		samples.Add(sample)
 	}
+	if snapshot, err := processCollector.Sample(); err != nil {
+		logger.Warn("initial process sample failed", "error", err)
+	} else {
+		processStore.Set(snapshot)
+	}
 
 	go collectMetrics(ctx, logger, collector, samples, hub, cfg.MetricsInterval)
+	go collectProcesses(ctx, logger, processCollector, processStore, hub, cfg.MetricsInterval)
 	go watchContainers(ctx, logger, engine, hub, cfg.ContainerPollInterval)
 	go watchDockerEvents(ctx, logger, engine, hub)
 	go collectContainerStats(ctx, logger, statsCollector, statsStore, hub, cfg.StatsInterval)
 
 	server := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           api.New(engine, authManager, samples, statsStore, hub, logger).Handler(),
+		Handler:           api.New(engine, authManager, samples, statsStore, processStore, hub, logger).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 		// WriteTimeout stays zero: WebSocket writes carry their own deadlines.
@@ -118,6 +127,26 @@ func run() error {
 		return fmt.Errorf("shutdown: %w", err)
 	}
 	return nil
+}
+
+func collectProcesses(ctx context.Context, logger *slog.Logger, collector *processes.Collector, processStore *processes.Store, hub *ws.Hub, interval time.Duration) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			snapshot, err := collector.Sample()
+			if err != nil {
+				logger.Warn("collect processes", "error", err)
+				continue
+			}
+			processStore.Set(snapshot)
+			hub.Broadcast("processes", snapshot)
+		}
+	}
 }
 
 func collectMetrics(ctx context.Context, logger *slog.Logger, collector *metrics.Collector, samples *store.Store, hub *ws.Hub, interval time.Duration) {

@@ -16,6 +16,7 @@ import (
 	"github.com/DavutHaxor/dockyard/daemon/internal/auth"
 	"github.com/DavutHaxor/dockyard/daemon/internal/docker"
 	"github.com/DavutHaxor/dockyard/daemon/internal/metrics"
+	"github.com/DavutHaxor/dockyard/daemon/internal/processes"
 	"github.com/DavutHaxor/dockyard/daemon/internal/stats"
 	"github.com/DavutHaxor/dockyard/daemon/internal/store"
 	"github.com/DavutHaxor/dockyard/daemon/internal/ws"
@@ -84,6 +85,14 @@ func newTestServer(t *testing.T, engine *fakeEngine, samples ...metrics.Sample) 
 }
 
 func newTestServerWithStats(t *testing.T, engine *fakeEngine, statsStore *stats.Store, samples ...metrics.Sample) (*httptest.Server, *auth.Manager) {
+	return newTestServerWithStores(t, engine, statsStore, processes.NewStore(), samples...)
+}
+
+func newTestServerWithProcesses(t *testing.T, engine *fakeEngine, processStore *processes.Store, samples ...metrics.Sample) (*httptest.Server, *auth.Manager) {
+	return newTestServerWithStores(t, engine, stats.NewStore(), processStore, samples...)
+}
+
+func newTestServerWithStores(t *testing.T, engine *fakeEngine, statsStore *stats.Store, processStore *processes.Store, samples ...metrics.Sample) (*httptest.Server, *auth.Manager) {
 	t.Helper()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	manager := auth.New(testToken, time.Hour)
@@ -94,7 +103,7 @@ func newTestServerWithStats(t *testing.T, engine *fakeEngine, statsStore *stats.
 	hub := ws.NewHub(logger)
 	t.Cleanup(hub.Close)
 
-	server := httptest.NewServer(New(engine, manager, sampleStore, statsStore, hub, logger).Handler())
+	server := httptest.NewServer(New(engine, manager, sampleStore, statsStore, processStore, hub, logger).Handler())
 	t.Cleanup(server.Close)
 	return server, manager
 }
@@ -235,6 +244,78 @@ func TestListContainerStats(t *testing.T) {
 	}
 	if body.Stats[0].CPUPercent != 12.5 || body.Stats[0].NetworkRxBytesPerSecond != 1024 {
 		t.Fatalf("stats = %+v", body.Stats[0])
+	}
+}
+
+func TestListProcesses(t *testing.T) {
+	processStore := processes.NewStore()
+	processStore.Set([]processes.Process{
+		{
+			PID:            42,
+			User:           "dockyard",
+			Command:        "/usr/bin/worker --serve",
+			RuntimeSeconds: 12.5,
+			CPUPercent:     20,
+			MemoryBytes:    4096,
+			MemoryPercent:  0.1,
+		},
+	})
+	server, _ := newTestServerWithProcesses(t, &fakeEngine{}, processStore)
+	token := login(t, server)
+
+	resp := request(t, http.MethodGet, server.URL+"/api/v1/processes", token)
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+	var body struct {
+		Processes []processes.Process `json:"processes"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	if len(body.Processes) != 1 || body.Processes[0].PID != 42 {
+		t.Fatalf("processes = %+v", body.Processes)
+	}
+	process := body.Processes[0]
+	if process.User != "dockyard" ||
+		process.Command != "/usr/bin/worker --serve" ||
+		process.RuntimeSeconds != 12.5 ||
+		process.CPUPercent != 20 ||
+		process.MemoryBytes != 4096 ||
+		process.MemoryPercent != 0.1 {
+		t.Fatalf("process = %+v", process)
+	}
+}
+
+func TestListProcessesRequiresAuth(t *testing.T) {
+	server, _ := newTestServer(t, &fakeEngine{})
+	resp := request(t, http.MethodGet, server.URL+"/api/v1/processes", "")
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want 401", resp.StatusCode)
+	}
+}
+
+func TestListProcessesUnavailableBeforeFirstSample(t *testing.T) {
+	server, _ := newTestServer(t, &fakeEngine{})
+	token := login(t, server)
+
+	resp := request(t, http.MethodGet, server.URL+"/api/v1/processes", token)
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want 503", resp.StatusCode)
+	}
+	var body struct {
+		Error struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Error.Code != "processes_unavailable" {
+		t.Errorf("error code = %q, want processes_unavailable", body.Error.Code)
 	}
 }
 
@@ -452,7 +533,15 @@ func TestWebSocketSnapshot(t *testing.T) {
 	engine := &fakeEngine{containers: []docker.Container{{ID: "abc", Name: "web"}}}
 	statsStore := stats.NewStore()
 	statsStore.Set([]stats.Sample{{ContainerID: "abc", CPUPercent: 12.5}})
-	server, _ := newTestServerWithStats(t, engine, statsStore, metrics.Sample{CPUPercent: 5})
+	processStore := processes.NewStore()
+	processStore.Set([]processes.Process{{PID: 42, User: "dockyard", Command: "worker", CPUPercent: 5}})
+	server, _ := newTestServerWithStores(
+		t,
+		engine,
+		statsStore,
+		processStore,
+		metrics.Sample{CPUPercent: 5},
+	)
 	token := login(t, server)
 
 	wsURL := "ws" + strings.TrimPrefix(server.URL, "http") + "/api/v1/ws"
@@ -475,10 +564,11 @@ func TestWebSocketSnapshot(t *testing.T) {
 	var event struct {
 		Type string `json:"type"`
 		Data struct {
-			Metrics        *metrics.Sample    `json:"metrics"`
-			History        []metrics.Sample   `json:"history"`
-			Containers     []docker.Container `json:"containers"`
-			ContainerStats []stats.Sample     `json:"container_stats"`
+			Metrics        *metrics.Sample     `json:"metrics"`
+			History        []metrics.Sample    `json:"history"`
+			Containers     []docker.Container  `json:"containers"`
+			ContainerStats []stats.Sample      `json:"container_stats"`
+			Processes      []processes.Process `json:"processes"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(payload, &event); err != nil {
@@ -498,6 +588,9 @@ func TestWebSocketSnapshot(t *testing.T) {
 	}
 	if len(event.Data.ContainerStats) != 1 || event.Data.ContainerStats[0].CPUPercent != 12.5 {
 		t.Errorf("container_stats = %+v", event.Data.ContainerStats)
+	}
+	if len(event.Data.Processes) != 1 || event.Data.Processes[0].PID != 42 {
+		t.Errorf("processes = %+v", event.Data.Processes)
 	}
 }
 

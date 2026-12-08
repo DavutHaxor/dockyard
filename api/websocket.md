@@ -20,8 +20,8 @@ Every text frame is a JSON object:
 { "type": "metrics", "data": { } }
 ```
 
-`type` is one of `snapshot`, `metrics`, `containers`, `container_stats`, or
-`container_event`.
+`type` is one of `snapshot`, `metrics`, `containers`, `container_stats`,
+`processes`, or `container_event`.
 
 ## Events
 
@@ -58,7 +58,8 @@ reconnect does not need a separate history fetch.
     },
     "history": [],
     "containers": [],
-    "container_stats": []
+    "container_stats": [],
+    "processes": []
   }
 }
 ```
@@ -105,6 +106,15 @@ Sent when Docker reports a container `start`, `stop`, or `die` event.
 ```
 
 Events are streamed live and are not replayed after reconnecting.
+
+### `processes`
+
+Sent every `DOCKYARD_METRICS_INTERVAL` (default 2s). `data` is an array of
+process records, the same shape as the `processes` field from
+`GET /api/v1/processes`. The list replaces the previous snapshot. CPU is
+calculated from consecutive samples; each process starts at 0% until a second
+sample is available. The snapshot's `processes` array is empty until the first
+successful scan.
 
 ## Client behavior
 

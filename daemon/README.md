@@ -42,10 +42,11 @@ container routes answer `502` until the socket comes back.
 - `POST /api/v1/auth/login` — admin token → JWT
 - `GET /api/v1/containers`
 - `GET /api/v1/containers/stats` — latest CPU, memory, and network sample per running container
+- `GET /api/v1/processes` — latest host process CPU and memory snapshot
 - `POST /api/v1/containers/{id}/start|stop|restart`
 - `GET /api/v1/containers/{id}/logs` — tail or follow stdout/stderr as NDJSON
 - `GET /api/v1/metrics`, `GET /api/v1/metrics/history`
-- `GET /api/v1/ws` — `snapshot`, `metrics`, `containers`, `container_stats` events
+- `GET /api/v1/ws` — `snapshot`, `metrics`, `containers`, `container_stats`, `processes` events
 - `POST /api/v1/auth/ws-ticket` — exchange an authenticated session for a one-use browser WebSocket ticket
 
 The daemon listens on loopback by default. For remote access, keep the daemon
@@ -84,6 +85,7 @@ The full contract lives in [`../api/`](../api/).
 | `internal/config` | Environment parsing and validation |
 | `internal/docker` | Docker Engine HTTP client and `Engine` interface |
 | `internal/metrics` | `/proc` + `statfs` collector |
+| `internal/processes` | Host process list and resource usage from `/proc` |
 | `internal/store` | Bounded in-memory metric history |
 | `internal/ws` | WebSocket hub, per-client pumps, broadcast |
 
