@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/config/session_controller.dart';
+import '../../../core/config/debug_options.dart';
 import '../../../core/models/activity.dart';
 import '../../../core/state/live_controller.dart';
 import '../../../core/state/navigation.dart';
@@ -16,6 +17,7 @@ class EventsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final sessionId = ref.watch(activeSessionIdProvider);
     final settings = ref.watch(activeSettingsProvider);
+    final configured = settings.isConfigured || ref.watch(fakeApiProvider);
     final events = ref.watch(
       liveControllerProvider(sessionId).select((state) => state.events),
     );
@@ -36,11 +38,11 @@ class EventsPage extends ConsumerWidget {
           ? EmptyState(
               icon: Icons.event_note_outlined,
               title: 'No events yet',
-              message: settings.isConfigured
+              message: configured
                   ? 'Container starts, stops, exits, threshold crossings, and '
                         'daemon disconnects will appear here.'
                   : 'Connect a daemon in Settings to start collecting events.',
-              action: settings.isConfigured
+              action: configured
                   ? null
                   : FilledButton.icon(
                       onPressed: () =>

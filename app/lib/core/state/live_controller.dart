@@ -7,6 +7,7 @@ import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../config/session_controller.dart';
+import '../config/debug_options.dart';
 import '../config/settings.dart';
 import '../models/activity.dart';
 import '../models/container.dart';
@@ -19,24 +20,30 @@ import '../network/api_exception.dart';
 import '../utils/formatters.dart';
 import 'threshold_alert_tracker.dart';
 import 'live_state.dart';
+import 'fake_live_controller.dart';
 
 /// Owns the live WebSocket connection plus the latest metric window and
 /// container list. One instance exists per configured server/token pair.
 class LiveController extends StateNotifier<LiveState> {
-  LiveController(this._api, DockyardSettings settings)
-    : _settings = settings,
-      _thresholdTracker = ThresholdAlertTracker(
-        warningThreshold: settings.warningThreshold,
-        criticalThreshold: settings.criticalThreshold,
-      ),
-      super(
-        LiveState(
-          configured: settings.isConfigured,
-          status: settings.isConfigured
-              ? LiveStatus.connecting
-              : LiveStatus.disabled,
-        ),
-      );
+  LiveController(
+    ApiClient api,
+    DockyardSettings settings, {
+    LiveState? initialState,
+  }) : _api = api,
+       _settings = settings,
+       _thresholdTracker = ThresholdAlertTracker(
+         warningThreshold: settings.warningThreshold,
+         criticalThreshold: settings.criticalThreshold,
+       ),
+       super(
+         initialState ??
+             LiveState(
+               configured: settings.isConfigured,
+               status: settings.isConfigured
+                   ? LiveStatus.connecting
+                   : LiveStatus.disabled,
+             ),
+       );
 
   static const _maxHistory = 300;
   static const _maxEvents = 500;
@@ -642,8 +649,17 @@ final liveControllerProvider = StateNotifierProvider.autoDispose
               .select((settings) => settings.criticalThreshold),
         ),
       );
-      final api = ref.watch(apiClientProvider(sessionId));
-      final controller = LiveController(api, settings);
+      final fakeApi = ref.watch(fakeApiProvider);
+      final ApiClient api;
+      final LiveController controller;
+      if (fakeApi) {
+        api = ApiClient(settings: settings);
+        ref.onDispose(api.close);
+        controller = FakeLiveController(api, settings);
+      } else {
+        api = ref.watch(apiClientProvider(sessionId));
+        controller = LiveController(api, settings);
+      }
       ref.listen(
         sessionSettingsProvider(sessionId).select(
           (settings) => (settings.warningThreshold, settings.criticalThreshold),

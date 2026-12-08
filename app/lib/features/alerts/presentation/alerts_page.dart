@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/config/session_controller.dart';
+import '../../../core/config/debug_options.dart';
 import '../../../core/models/activity.dart';
 import '../../../core/models/container.dart';
 import '../../../core/state/live_controller.dart';
@@ -17,6 +18,7 @@ class AlertsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final sessionId = ref.watch(activeSessionIdProvider);
     final settings = ref.watch(activeSettingsProvider);
+    final configured = settings.isConfigured || ref.watch(fakeApiProvider);
     final provider = liveControllerProvider(sessionId);
     final containers = ref.watch(provider.select((state) => state.containers));
     final alerts = ref.watch(provider.select((state) => state.alerts));
@@ -40,11 +42,11 @@ class AlertsPage extends ConsumerWidget {
           ? EmptyState(
               icon: Icons.notifications_none_rounded,
               title: 'No alerts',
-              message: settings.isConfigured
+              message: configured
                   ? 'Stopped containers and CPU, memory, or disk threshold '
                         'crossings will appear here.'
                   : 'Connect a daemon in Settings to monitor resource thresholds.',
-              action: settings.isConfigured
+              action: configured
                   ? null
                   : FilledButton.icon(
                       onPressed: () =>

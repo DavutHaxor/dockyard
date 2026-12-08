@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../config/debug_options.dart';
+import '../config/session_controller.dart';
 import '../models/container_log_line.dart';
 import '../network/api_client.dart';
 import '../network/api_exception.dart';
@@ -38,8 +40,12 @@ class LogsState {
 /// Streams one container's logs. Running containers follow new output and
 /// reconnect after a drop; stopped containers fetch a one-off snapshot.
 class LogsController extends StateNotifier<LogsState> {
-  LogsController(this._api, this.containerId, {required bool follow})
-    : super(LogsState(follow: follow));
+  LogsController(
+    this._api,
+    this.containerId, {
+    required bool follow,
+    LogsState? initialState,
+  }) : super(initialState ?? LogsState(follow: follow));
 
   static const _maxLines = 2000;
   static const _tail = 300;
@@ -214,14 +220,54 @@ typedef LogsRequest = ({String sessionId, String containerId, bool follow});
 
 final logsControllerProvider = StateNotifierProvider.autoDispose
     .family<LogsController, LogsState, LogsRequest>((ref, request) {
-      final controller = LogsController(
-        ref.watch(apiClientProvider(request.sessionId)),
-        request.containerId,
-        follow: request.follow,
-      );
+      final settings = ref.watch(sessionSettingsProvider(request.sessionId));
+      final LogsController controller;
+      if (ref.watch(fakeApiProvider)) {
+        final api = ApiClient(settings: settings);
+        ref.onDispose(api.close);
+        controller = FakeLogsController(
+          api,
+          request.containerId,
+          follow: request.follow,
+        );
+      } else {
+        controller = LogsController(
+          ref.watch(apiClientProvider(request.sessionId)),
+          request.containerId,
+          follow: request.follow,
+        );
+      }
       controller.start();
       return controller;
     });
+
+class FakeLogsController extends LogsController {
+  static final _fixedNow = DateTime.utc(2025, 1, 1, 12);
+
+  FakeLogsController(super.api, super.containerId, {required super.follow});
+
+  @override
+  void start() {
+    state = state.copyWith(
+      status: state.follow ? LogsStatus.streaming : LogsStatus.ended,
+      lines: [
+        for (var index = 0; index < 12; index++)
+          ContainerLogLine(
+            stream: index == 8 ? 'stderr' : 'stdout',
+            message: index == 8
+                ? 'Retrying connection to upstream service'
+                : '[$containerId] request completed with status 200',
+            timestamp: _fixedNow
+                .subtract(Duration(seconds: (11 - index) * 9))
+                .toIso8601String(),
+          ),
+      ],
+    );
+  }
+
+  @override
+  void retry() => start();
+}
 
 final selectedLogContainerProvider = StateProvider.family<String?, String>(
   (ref, sessionId) => null,

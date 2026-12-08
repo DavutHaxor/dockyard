@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/config/session_controller.dart';
+import '../../../core/config/debug_options.dart';
 import '../../../core/config/settings.dart';
 import '../../../core/models/host_process.dart';
 import '../../../core/state/live_controller.dart';
@@ -47,8 +48,9 @@ class _ProcessesPageState extends ConsumerState<ProcessesPage> {
   Widget build(BuildContext context) {
     final sessionId = ref.watch(activeSessionIdProvider);
     final settings = ref.watch(activeSettingsProvider);
+    final fakeApi = ref.watch(fakeApiProvider);
 
-    if (!settings.isConfigured) {
+    if (!settings.isConfigured && !fakeApi) {
       return PageScaffold(
         title: 'Processes',
         subtitle: 'Inspect host process CPU and memory usage.',

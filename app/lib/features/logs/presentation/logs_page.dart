@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/config/session_controller.dart';
+import '../../../core/config/debug_options.dart';
 import '../../../core/models/container.dart';
 import '../../../core/models/container_log_line.dart';
 import '../../../core/state/live_controller.dart';
@@ -53,8 +54,9 @@ class _LogsPageState extends ConsumerState<LogsPage> {
   Widget build(BuildContext context) {
     final sessionId = ref.watch(activeSessionIdProvider);
     final settings = ref.watch(activeSettingsProvider);
+    final fakeApi = ref.watch(fakeApiProvider);
 
-    if (!settings.isConfigured) {
+    if (!settings.isConfigured && !fakeApi) {
       return PageScaffold(
         title: 'Logs',
         subtitle: 'Inspect container output from the daemon host.',

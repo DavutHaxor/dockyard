@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/config/session_controller.dart';
+import '../../../core/config/debug_options.dart';
 import '../../../core/models/container.dart';
 import '../../../core/models/metrics_sample.dart';
 import '../../../core/state/live_controller.dart';
@@ -23,9 +24,10 @@ class OverviewPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final sessionId = ref.watch(activeSessionIdProvider);
     final settings = ref.watch(activeSettingsProvider);
+    final fakeApi = ref.watch(fakeApiProvider);
     final live = ref.watch(liveControllerProvider(sessionId));
 
-    if (!settings.isConfigured) {
+    if (!settings.isConfigured && !fakeApi) {
       return PageScaffold(
         title: 'Overview',
         subtitle: 'A dashboard for the Docker host running your daemon.',
