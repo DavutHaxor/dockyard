@@ -147,71 +147,74 @@ class _SessionShell extends ConsumerWidget {
         final showLabels = constraints.maxHeight >= 760;
         return Row(
           children: [
-            NavigationRail(
-              extended: extended,
-              minExtendedWidth: 232,
-              selectedIndex: section.index,
-              labelType: extended
-                  ? NavigationRailLabelType.none
-                  : showLabels
-                  ? NavigationRailLabelType.all
-                  : NavigationRailLabelType.none,
-              leading: Padding(
-                padding: EdgeInsets.fromLTRB(12, 4, 12, extended ? 4 : 6),
-                child: _Brand(extended: extended),
+            TooltipVisibility(
+              visible: false,
+              child: NavigationRail(
+                extended: extended,
+                minExtendedWidth: 232,
+                selectedIndex: section.index,
+                labelType: extended
+                    ? NavigationRailLabelType.none
+                    : showLabels
+                    ? NavigationRailLabelType.all
+                    : NavigationRailLabelType.none,
+                leading: Padding(
+                  padding: EdgeInsets.fromLTRB(12, 4, 12, extended ? 4 : 6),
+                  child: _Brand(extended: extended),
+                ),
+                leadingAtTop: true,
+                trailingAtBottom: true,
+                trailing: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+                  child: _RailStatus(sessionId: sessionId, extended: extended),
+                ),
+                onDestinationSelected: (index) {
+                  ref.read(selectedSectionProvider(sessionId).notifier).state =
+                      AppSection.values[index];
+                },
+                destinations: [
+                  _navigationDestination(
+                    'Overview',
+                    Icons.space_dashboard_outlined,
+                    Icons.space_dashboard_rounded,
+                  ),
+                  _navigationDestination(
+                    'Containers',
+                    Icons.inventory_2_outlined,
+                    Icons.inventory_2_rounded,
+                  ),
+                  _navigationDestination(
+                    'Logs',
+                    Icons.terminal_outlined,
+                    Icons.terminal_rounded,
+                  ),
+                  _navigationDestination(
+                    'Processes',
+                    Icons.memory_outlined,
+                    Icons.memory_rounded,
+                  ),
+                  _navigationDestination(
+                    'Metrics',
+                    Icons.insights_outlined,
+                    Icons.insights_rounded,
+                  ),
+                  _navigationDestination(
+                    'Events',
+                    Icons.event_note_outlined,
+                    Icons.event_note_rounded,
+                  ),
+                  _navigationDestination(
+                    'Alerts',
+                    Icons.notifications_none_rounded,
+                    Icons.notifications_active_rounded,
+                  ),
+                  _navigationDestination(
+                    'Settings',
+                    Icons.tune_outlined,
+                    Icons.tune_rounded,
+                  ),
+                ],
               ),
-              leadingAtTop: true,
-              trailingAtBottom: true,
-              trailing: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
-                child: _RailStatus(sessionId: sessionId, extended: extended),
-              ),
-              onDestinationSelected: (index) {
-                ref.read(selectedSectionProvider(sessionId).notifier).state =
-                    AppSection.values[index];
-              },
-              destinations: [
-                _navigationDestination(
-                  'Overview',
-                  Icons.space_dashboard_outlined,
-                  Icons.space_dashboard_rounded,
-                ),
-                _navigationDestination(
-                  'Containers',
-                  Icons.inventory_2_outlined,
-                  Icons.inventory_2_rounded,
-                ),
-                _navigationDestination(
-                  'Logs',
-                  Icons.terminal_outlined,
-                  Icons.terminal_rounded,
-                ),
-                _navigationDestination(
-                  'Processes',
-                  Icons.memory_outlined,
-                  Icons.memory_rounded,
-                ),
-                _navigationDestination(
-                  'Metrics',
-                  Icons.insights_outlined,
-                  Icons.insights_rounded,
-                ),
-                _navigationDestination(
-                  'Events',
-                  Icons.event_note_outlined,
-                  Icons.event_note_rounded,
-                ),
-                _navigationDestination(
-                  'Alerts',
-                  Icons.notifications_none_rounded,
-                  Icons.notifications_active_rounded,
-                ),
-                _navigationDestination(
-                  'Settings',
-                  Icons.tune_outlined,
-                  Icons.tune_rounded,
-                ),
-              ],
             ),
             Expanded(
               child: ColoredBox(
@@ -252,8 +255,8 @@ NavigationRailDestination _navigationDestination(
   IconData icon,
   IconData selectedIcon,
 ) => NavigationRailDestination(
-  icon: Tooltip(message: label, child: Icon(icon)),
-  selectedIcon: Tooltip(message: label, child: Icon(selectedIcon)),
+  icon: Icon(icon),
+  selectedIcon: Icon(selectedIcon),
   label: Text(label),
 );
 
