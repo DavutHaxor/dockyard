@@ -66,6 +66,14 @@ void main() {
     expect(_railLabel('Events'), findsOneWidget);
     expect(_railLabel('Alerts'), findsOneWidget);
     expect(_railLabel('Settings'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(NavigationRail),
+        matching: find.text('Dockyard'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byIcon(Icons.sailing_rounded), findsNothing);
 
     // No login screen: the first run asks for connection details instead.
     expect(find.text('Connect your daemon'), findsOneWidget);

@@ -34,5 +34,17 @@ void main() {
 
     expect(find.text('2026-01-02 09:06:03'), findsOneWidget);
     expect(find.text('25%'), findsOneWidget);
+
+    final bounds = tester.getRect(find.byType(Sparkline));
+    await gesture.moveTo(Offset(bounds.right - 12, bounds.center.dy));
+    await tester.pump();
+    expect(find.text('2026-01-02 09:07:03'), findsOneWidget);
+    expect(find.text('50%'), findsOneWidget);
+
+    await gesture.moveTo(Offset(bounds.left + 12, bounds.center.dy));
+    await tester.pump();
+    expect(find.text('2026-01-02 09:05:03'), findsOneWidget);
+    expect(find.text('10%'), findsOneWidget);
+    await gesture.removePointer();
   });
 }

@@ -30,7 +30,13 @@ class Sparkline extends StatefulWidget {
 }
 
 class _SparklineState extends State<Sparkline> {
-  int? _hoveredIndex;
+  final _hoveredIndex = ValueNotifier<int?>(null);
+
+  @override
+  void dispose() {
+    _hoveredIndex.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -44,24 +50,11 @@ class _SparklineState extends State<Sparkline> {
     final timestamps = widget.timestamps == null
         ? null
         : [for (final index in validIndices) widget.timestamps![index]];
-    final hoveredIndex = _hoveredIndex;
-    final hoveredTimestamp =
-        timestamps != null &&
-            hoveredIndex != null &&
-            hoveredIndex < timestamps.length
-        ? timestamps[hoveredIndex]
-        : null;
-    final hoveredValue = hoveredTimestamp == null || hoveredIndex == null
-        ? null
-        : (widget.formatValue?.call(values[hoveredIndex]) ??
-              values[hoveredIndex].toStringAsFixed(2));
-    // Match the app's other popups (tooltips/snackbars): a subtle accent tint
-    // over the surface, an accent outline, and neutral on-surface text.
+    final gridColor = scheme.outlineVariant.withValues(alpha: 0.45);
     final popupBackground = Color.alphaBlend(
       scheme.primary.withValues(alpha: 0.12),
       scheme.surfaceContainerHighest,
     );
-    final popupText = scheme.onSurface;
 
     return SizedBox(
       height: widget.height,
@@ -85,17 +78,9 @@ class _SparklineState extends State<Sparkline> {
                             .round()
                             .clamp(0, values.length - 1)
                             .toInt();
-                  if (index != _hoveredIndex) {
-                    setState(() => _hoveredIndex = index);
-                  }
+                  if (index != _hoveredIndex.value) _hoveredIndex.value = index;
                 },
-          onExit: timestamps == null
-              ? null
-              : (_) {
-                  if (_hoveredIndex != null) {
-                    setState(() => _hoveredIndex = null);
-                  }
-                },
+          onExit: timestamps == null ? null : (_) => _hoveredIndex.value = null,
           child: Stack(
             fit: StackFit.expand,
             children: [
@@ -103,63 +88,104 @@ class _SparklineState extends State<Sparkline> {
                 painter: _SparklinePainter(
                   values: values,
                   color: widget.color,
-                  gridColor: scheme.outlineVariant.withValues(alpha: 0.45),
+                  gridColor: gridColor,
                   minY: widget.minY,
                   maxY: widget.maxY,
                   strokeWidth: widget.strokeWidth,
-                  selectedIndex: hoveredTimestamp == null ? null : hoveredIndex,
                 ),
               ),
-              if (hoveredTimestamp != null && hoveredValue != null)
-                Positioned(
-                  top: 4,
-                  left: 4,
-                  right: 4,
-                  child: IgnorePointer(
-                    child: Center(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: popupBackground,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(
-                            color: scheme.primary.withValues(alpha: 0.35),
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.16),
-                              blurRadius: 8,
-                              offset: const Offset(0, 2),
-                            ),
-                          ],
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 6,
-                          ),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                formatTimestamp(hoveredTimestamp),
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: popupText.withValues(alpha: 0.7),
-                                ),
-                              ),
-                              Text(
-                                hoveredValue,
-                                style: theme.textTheme.labelMedium?.copyWith(
-                                  color: popupText,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
+              ValueListenableBuilder<int?>(
+                valueListenable: _hoveredIndex,
+                builder: (context, hoveredIndex, _) {
+                  final hoveredTimestamp =
+                      timestamps != null &&
+                          hoveredIndex != null &&
+                          hoveredIndex < timestamps.length
+                      ? timestamps[hoveredIndex]
+                      : null;
+                  final hoveredValue =
+                      hoveredTimestamp == null || hoveredIndex == null
+                      ? null
+                      : (widget.formatValue?.call(values[hoveredIndex]) ??
+                            values[hoveredIndex].toStringAsFixed(2));
+
+                  return Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      CustomPaint(
+                        painter: _SparklineHoverPainter(
+                          values: values,
+                          color: widget.color,
+                          gridColor: gridColor,
+                          minY: widget.minY,
+                          maxY: widget.maxY,
+                          strokeWidth: widget.strokeWidth,
+                          selectedIndex: hoveredTimestamp == null
+                              ? null
+                              : hoveredIndex,
                         ),
                       ),
-                    ),
-                  ),
-                ),
+                      if (hoveredTimestamp != null && hoveredValue != null)
+                        Positioned(
+                          top: 4,
+                          left: 4,
+                          right: 4,
+                          child: IgnorePointer(
+                            child: Center(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: popupBackground,
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: scheme.primary.withValues(
+                                      alpha: 0.35,
+                                    ),
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(
+                                        alpha: 0.16,
+                                      ),
+                                      blurRadius: 8,
+                                      offset: const Offset(0, 2),
+                                    ),
+                                  ],
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 6,
+                                  ),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        formatTimestamp(hoveredTimestamp),
+                                        style: theme.textTheme.labelSmall
+                                            ?.copyWith(
+                                              color: scheme.onSurface
+                                                  .withValues(alpha: 0.7),
+                                            ),
+                                      ),
+                                      Text(
+                                        hoveredValue,
+                                        style: theme.textTheme.labelMedium
+                                            ?.copyWith(
+                                              color: scheme.onSurface,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  );
+                },
+              ),
             ],
           ),
         ),
@@ -176,7 +202,6 @@ class _SparklinePainter extends CustomPainter {
     required this.minY,
     required this.maxY,
     required this.strokeWidth,
-    required this.selectedIndex,
   });
 
   final List<double> values;
@@ -185,7 +210,6 @@ class _SparklinePainter extends CustomPainter {
   final double minY;
   final double maxY;
   final double strokeWidth;
-  final int? selectedIndex;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -254,31 +278,70 @@ class _SparklinePainter extends CustomPainter {
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round,
     );
-
-    final selectedIndex = this.selectedIndex;
-    if (selectedIndex != null && selectedIndex < values.length) {
-      final selectedPoint = Offset(
-        pointX(selectedIndex),
-        pointY(values[selectedIndex]),
-      );
-      canvas.drawLine(
-        Offset(selectedPoint.dx, 0),
-        Offset(selectedPoint.dx, size.height),
-        Paint()
-          ..color = color.withValues(alpha: 0.35)
-          ..strokeWidth = 1,
-      );
-      canvas.drawCircle(
-        selectedPoint,
-        strokeWidth + 3,
-        Paint()..color = gridColor,
-      );
-      canvas.drawCircle(selectedPoint, strokeWidth + 1, Paint()..color = color);
-    }
   }
 
   @override
   bool shouldRepaint(_SparklinePainter oldDelegate) =>
+      !listEquals(oldDelegate.values, values) ||
+      oldDelegate.color != color ||
+      oldDelegate.gridColor != gridColor ||
+      oldDelegate.minY != minY ||
+      oldDelegate.maxY != maxY ||
+      oldDelegate.strokeWidth != strokeWidth;
+}
+
+class _SparklineHoverPainter extends CustomPainter {
+  _SparklineHoverPainter({
+    required this.values,
+    required this.color,
+    required this.gridColor,
+    required this.minY,
+    required this.maxY,
+    required this.strokeWidth,
+    required this.selectedIndex,
+  });
+
+  final List<double> values;
+  final Color color;
+  final Color gridColor;
+  final double minY;
+  final double maxY;
+  final double strokeWidth;
+  final int? selectedIndex;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final index = selectedIndex;
+    if (size.isEmpty || index == null || index >= values.length) return;
+
+    final lower = minY;
+    final upper = maxY <= minY ? minY + 1 : maxY;
+    final range = upper - lower;
+    final x = values.length == 1
+        ? size.width / 2
+        : size.width * index / (values.length - 1);
+    final y =
+        size.height -
+        ((values[index].clamp(lower, upper) - lower) / range) * size.height;
+    final selectedPoint = Offset(x, y);
+
+    canvas.drawLine(
+      Offset(selectedPoint.dx, 0),
+      Offset(selectedPoint.dx, size.height),
+      Paint()
+        ..color = color.withValues(alpha: 0.35)
+        ..strokeWidth = 1,
+    );
+    canvas.drawCircle(
+      selectedPoint,
+      strokeWidth + 3,
+      Paint()..color = gridColor,
+    );
+    canvas.drawCircle(selectedPoint, strokeWidth + 1, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_SparklineHoverPainter oldDelegate) =>
       !listEquals(oldDelegate.values, values) ||
       oldDelegate.color != color ||
       oldDelegate.gridColor != gridColor ||
