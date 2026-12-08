@@ -226,6 +226,43 @@ class SessionController extends StateNotifier<SessionState> {
     );
   }
 
+  Future<void> reorderTabs(int oldIndex, int newIndex) async {
+    if (oldIndex < 0 ||
+        oldIndex >= state.tabs.length ||
+        newIndex < 0 ||
+        newIndex >= state.tabs.length ||
+        oldIndex == newIndex) {
+      return;
+    }
+
+    final tabs = [...state.tabs];
+    final tab = tabs.removeAt(oldIndex);
+    tabs.insert(newIndex, tab);
+
+    var mainIndex = 0;
+    var mainOrderChanged = false;
+    final sessionsById = {
+      for (final session in state.sessions) session.id: session,
+    };
+    final sessions = <DockyardSession>[];
+    for (final item in tabs) {
+      if (!item.isMain) continue;
+      if (state.sessions[mainIndex].id != item.sessionId) {
+        mainOrderChanged = true;
+      }
+      sessions.add(sessionsById[item.sessionId]!);
+      mainIndex++;
+    }
+
+    state = SessionState(
+      sessions: sessions,
+      tabs: tabs,
+      activeId: state.activeId,
+      activeTabId: state.activeTabId,
+    );
+    if (mainOrderChanged) await _persist();
+  }
+
   Future<SessionTab> addSubTab(String sessionId, AppSection section) async {
     if (state.sessionById(sessionId) == null) {
       throw StateError(

@@ -113,6 +113,38 @@ void main() {
     expect(controller.state.sessions, hasLength(1));
   });
 
+  test('reorders main tabs and persists their order', () async {
+    final preferences = MemoryPreferences();
+    final controller = SessionController(preferences);
+    addTearDown(controller.dispose);
+
+    final first = controller.state.active;
+    const emptySettings = DockyardSettings(serverUrl: '', adminToken: '');
+    final second = await controller.add(settings: emptySettings);
+    final third = await controller.add(settings: emptySettings);
+
+    await controller.reorderTabs(0, 2);
+
+    expect(controller.state.sessions.map((session) => session.id), [
+      second.id,
+      third.id,
+      first.id,
+    ]);
+    expect(controller.state.tabs.map((tab) => tab.id), [
+      second.id,
+      third.id,
+      first.id,
+    ]);
+
+    final reloaded = SessionController(preferences);
+    addTearDown(reloaded.dispose);
+    expect(reloaded.state.sessions.map((session) => session.id), [
+      second.id,
+      third.id,
+      first.id,
+    ]);
+  });
+
   test(
     'subtabs share a session and close without removing the main session',
     () async {

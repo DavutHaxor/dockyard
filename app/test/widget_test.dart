@@ -52,6 +52,16 @@ Finder _railLabel(String label) {
   return find.descendant(of: rail, matching: find.text(label));
 }
 
+Finder _topTabCloseButtons() => find.descendant(
+  of: find.byType(SessionTabs),
+  matching: find.byIcon(Icons.close_rounded),
+);
+
+Finder _newSessionButton() => find.descendant(
+  of: find.byType(SessionTabs),
+  matching: find.byIcon(Icons.add_rounded),
+);
+
 void main() {
   testWidgets('compact live status pill displays its label', (tester) async {
     await tester.pumpWidget(
@@ -171,7 +181,7 @@ void main() {
       findsOneWidget,
     );
 
-    await tester.tap(find.byTooltip('Close tab'));
+    await tester.tap(_topTabCloseButtons());
     await tester.pumpAndSettle();
 
     expect(metricsTab, findsNothing);
@@ -180,6 +190,36 @@ void main() {
     expect(
       tester.widget<NavigationRail>(find.byType(NavigationRail)).selectedIndex,
       0,
+    );
+  });
+
+  testWidgets('holding and dragging a tab changes its order', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await _pumpApp(
+      tester,
+      preferences: _sessionsConfig(['Alpha', 'Beta', 'Gamma']),
+    );
+
+    Finder tabFinder(String name) => find.descendant(
+      of: find.byType(SessionTabs),
+      matching: find.text(name),
+    );
+    final start = tester.getCenter(tabFinder('Alpha'));
+    final end = tester.getCenter(tabFinder('Gamma'));
+    final pointer = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await pointer.down(start);
+    await pointer.moveTo(end);
+    await tester.pumpAndSettle();
+    final dragPreview = find.byKey(const ValueKey('drag-preview-session-0'));
+    expect(dragPreview, findsOneWidget);
+    expect(tester.widget<Opacity>(dragPreview).opacity, lessThan(1));
+    await pointer.up();
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.getTopLeft(tabFinder('Beta')).dx,
+      lessThan(tester.getTopLeft(tabFinder('Alpha')).dx),
     );
   });
 
@@ -493,7 +533,7 @@ void main() {
         ConfigKeys.visibility: {'adminToken': true},
       },
     );
-    await tester.tap(find.byTooltip('New session (daemon)'));
+    await tester.tap(_newSessionButton());
     await tester.pumpAndSettle();
 
     expect(find.byTooltip('Hide token'), findsOneWidget);
@@ -818,7 +858,7 @@ void main() {
   testWidgets('adds an empty session when the form is blank', (tester) async {
     await _pumpApp(tester);
 
-    await tester.tap(find.byTooltip('New session (daemon)'));
+    await tester.tap(_newSessionButton());
     await tester.pumpAndSettle();
     expect(find.text('Add session'), findsWidgets);
 
@@ -826,13 +866,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Add session'), findsNothing);
-    expect(find.byTooltip('Close session'), findsNWidgets(2));
+    expect(_topTabCloseButtons(), findsNWidgets(2));
 
-    await tester.tap(find.byTooltip('Close session').last);
+    await tester.tap(_topTabCloseButtons().last);
     await tester.pumpAndSettle();
 
     expect(find.text('Close session?'), findsNothing);
-    expect(find.byTooltip('Close session'), findsNothing);
+    expect(_topTabCloseButtons(), findsNothing);
   });
 
   testWidgets('validates the other field when a session is partly filled', (
@@ -840,7 +880,7 @@ void main() {
   ) async {
     await _pumpApp(tester);
 
-    await tester.tap(find.byTooltip('New session (daemon)'));
+    await tester.tap(_newSessionButton());
     await tester.pumpAndSettle();
 
     await tester.enterText(
@@ -862,7 +902,7 @@ void main() {
     expect(find.text('Alpha'), findsOneWidget);
     expect(find.text('Beta'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Close session').first);
+    await tester.tap(_topTabCloseButtons().first);
     await tester.pumpAndSettle();
 
     expect(find.text('Close session?'), findsOneWidget);
@@ -871,7 +911,7 @@ void main() {
     expect(find.text('Alpha'), findsOneWidget);
     expect(find.text('Beta'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Close session').first);
+    await tester.tap(_topTabCloseButtons().first);
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Close session'));
     await tester.pumpAndSettle();
@@ -890,7 +930,7 @@ void main() {
     sessions.first['admin_token'] = '0123456789abcdef';
     await _pumpApp(tester, preferences: preferences);
 
-    await tester.tap(find.byTooltip('Close session').first);
+    await tester.tap(_topTabCloseButtons().first);
     await tester.pumpAndSettle();
 
     expect(find.text('Close session?'), findsOneWidget);

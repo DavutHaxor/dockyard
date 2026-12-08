@@ -24,14 +24,125 @@ class SessionTabs extends ConsumerStatefulWidget {
 
 class _SessionTabsState extends ConsumerState<SessionTabs> {
   final _scroll = ScrollController();
+  final _surfaceKey = GlobalKey();
   final _tabKeys = <String, GlobalKey>{};
   String? _lastActiveId;
   bool _showScrollbar = false;
+  int? _pressedPointer;
+  String? _pressedTabId;
+  int? _dragOldIndex;
+  Offset? _pointerDownPosition;
+  Offset? _pointerOffset;
+  Offset? _dragPosition;
+  List<SessionTab>? _dragPreviewTabs;
 
   @override
   void dispose() {
     _scroll.dispose();
     super.dispose();
+  }
+
+  Rect? _tabRect(SessionTab tab) {
+    final renderObject = _keyFor(tab.id).currentContext?.findRenderObject();
+    if (renderObject is! RenderBox || !renderObject.hasSize) return null;
+    return renderObject.localToGlobal(Offset.zero) & renderObject.size;
+  }
+
+  void _handlePointerDown(PointerDownEvent event, List<SessionTab> tabs) {
+    if (event.kind != PointerDeviceKind.mouse ||
+        event.buttons != kPrimaryMouseButton ||
+        _pressedPointer != null) {
+      return;
+    }
+
+    for (var index = 0; index < tabs.length; index++) {
+      final tab = tabs[index];
+      final rect = _tabRect(tab);
+      if (rect == null || !rect.contains(event.position)) continue;
+      setState(() {
+        _pressedPointer = event.pointer;
+        _pressedTabId = tab.id;
+        _dragOldIndex = index;
+        _pointerDownPosition = event.position;
+        _pointerOffset = event.position - rect.topLeft;
+      });
+      return;
+    }
+  }
+
+  void _handlePointerMove(PointerMoveEvent event, List<SessionTab> tabs) {
+    if (event.pointer != _pressedPointer ||
+        (event.buttons & kPrimaryMouseButton) == 0) {
+      return;
+    }
+
+    final tabId = _pressedTabId;
+    final pointerDownPosition = _pointerDownPosition;
+    if (tabId == null || pointerDownPosition == null) return;
+    if (_dragPreviewTabs == null &&
+        (event.position - pointerDownPosition).distance < 6) {
+      return;
+    }
+
+    final previewTabs = _dragPreviewTabs ?? [...tabs];
+    final targetIndex = _targetIndexFor(previewTabs, tabId, event.position.dx);
+    final sourceIndex = previewTabs.indexWhere((tab) => tab.id == tabId);
+    if (sourceIndex < 0) return;
+    final reorderedTabs = [...previewTabs];
+    if (sourceIndex != targetIndex) {
+      final draggedTab = reorderedTabs.removeAt(sourceIndex);
+      reorderedTabs.insert(targetIndex, draggedTab);
+    }
+
+    setState(() {
+      _dragPreviewTabs = reorderedTabs;
+      _dragPosition = event.position;
+    });
+  }
+
+  int _targetIndexFor(List<SessionTab> tabs, String draggedId, double x) {
+    var index = 0;
+    for (final tab in tabs) {
+      if (tab.id == draggedId) continue;
+      final rect = _tabRect(tab);
+      if (rect != null && x > rect.center.dx) index++;
+    }
+    return index.clamp(0, tabs.length - 1);
+  }
+
+  void _handlePointerUp(PointerEvent event) {
+    if (event.pointer != _pressedPointer) return;
+    final draggedId = _pressedTabId;
+    final oldIndex = _dragOldIndex;
+    final previewTabs = _dragPreviewTabs;
+    final newIndex = previewTabs?.indexWhere((tab) => tab.id == draggedId);
+    setState(_resetDragState);
+
+    if (draggedId != null &&
+        oldIndex != null &&
+        newIndex != null &&
+        newIndex >= 0 &&
+        oldIndex != newIndex) {
+      unawaited(
+        ref
+            .read(sessionControllerProvider.notifier)
+            .reorderTabs(oldIndex, newIndex),
+      );
+    }
+  }
+
+  void _handlePointerCancel(PointerCancelEvent event) {
+    if (event.pointer == _pressedPointer) setState(_resetDragState);
+  }
+
+  void _resetDragState() {
+    _pressedPointer = null;
+    _pressedTabId = null;
+    _dragOldIndex = null;
+    _pointerDownPosition = null;
+    _pointerOffset = null;
+    _dragPosition = null;
+    _dragPreviewTabs = null;
   }
 
   @override
@@ -48,84 +159,165 @@ class _SessionTabsState extends ConsumerState<SessionTabs> {
       _ensureVisible(state.activeTabId);
     }
 
+    final visibleTabs = _dragPreviewTabs ?? state.tabs;
+    final draggedTab = _pressedTabId == null
+        ? null
+        : state.tabById(_pressedTabId!);
+    final draggedSession = draggedTab == null
+        ? null
+        : state.sessionById(draggedTab.sessionId);
+    final surfaceRenderObject = _surfaceKey.currentContext?.findRenderObject();
+    final dragPosition =
+        _dragPosition != null &&
+            surfaceRenderObject is RenderBox &&
+            surfaceRenderObject.hasSize
+        ? surfaceRenderObject.globalToLocal(_dragPosition!)
+        : null;
+
     return Container(
       height: 54,
       color: scheme.surfaceContainerLow,
-      child: Row(
+      child: Stack(
+        key: _surfaceKey,
+        clipBehavior: Clip.none,
         children: [
-          Expanded(
-            child: NotificationListener<ScrollMetricsNotification>(
-              onNotification: (notification) {
-                final overflowing = notification.metrics.maxScrollExtent > 0.5;
-                if (overflowing != _showScrollbar) {
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (mounted && overflowing != _showScrollbar) {
-                      setState(() => _showScrollbar = overflowing);
-                    }
-                  });
-                }
-                return false;
-              },
-              child: Scrollbar(
-                controller: _scroll,
-                thumbVisibility: _showScrollbar,
-                trackVisibility: _showScrollbar,
-                thickness: 4,
-                child: Listener(
-                  onPointerSignal: _handlePointerSignal,
-                  child: SingleChildScrollView(
-                    controller: _scroll,
-                    scrollDirection: Axis.horizontal,
-                    // A 7/7 split keeps the 40 px tabs vertically centered.
-                    padding: const EdgeInsets.fromLTRB(8, 7, 8, 7),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        for (final tab in state.tabs)
-                          if (state.sessionById(tab.sessionId)
-                              case final session?)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 4),
-                              child: _SessionTab(
-                                key: _keyFor(tab.id),
-                                tab: tab,
-                                session: session,
-                                width: tabWidth,
-                                active: tab.id == state.activeTabId,
-                                canClose: tab.isMain
-                                    ? state.sessions.length > 1
-                                    : true,
-                                onSelect: () => unawaited(
-                                  ref
-                                      .read(sessionControllerProvider.notifier)
-                                      .selectTab(tab.id),
-                                ),
-                                onClose: () =>
-                                    unawaited(_closeTab(tab, session)),
-                              ),
-                            ),
-                        _AddSessionButton(
-                          onPressed: () => _addSession(context),
+          Positioned.fill(
+            child: Row(
+              children: [
+                Expanded(
+                  child: NotificationListener<ScrollMetricsNotification>(
+                    onNotification: (notification) {
+                      final overflowing =
+                          notification.metrics.maxScrollExtent > 0.5;
+                      if (overflowing != _showScrollbar) {
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (mounted && overflowing != _showScrollbar) {
+                            setState(() => _showScrollbar = overflowing);
+                          }
+                        });
+                      }
+                      return false;
+                    },
+                    child: Scrollbar(
+                      controller: _scroll,
+                      thumbVisibility: _showScrollbar,
+                      trackVisibility: _showScrollbar,
+                      thickness: 4,
+                      child: Listener(
+                        onPointerSignal: _handlePointerSignal,
+                        onPointerDown: (event) =>
+                            _handlePointerDown(event, state.tabs),
+                        onPointerMove: (event) =>
+                            _handlePointerMove(event, state.tabs),
+                        onPointerUp: _handlePointerUp,
+                        onPointerCancel: _handlePointerCancel,
+                        child: SingleChildScrollView(
+                          controller: _scroll,
+                          physics: const NeverScrollableScrollPhysics(),
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.fromLTRB(8, 7, 8, 7),
+                          child: Row(
+                            children: [
+                              for (final tab in visibleTabs)
+                                if (state.sessionById(tab.sessionId)
+                                    case final session?)
+                                  Padding(
+                                    key: _keyFor(tab.id),
+                                    padding: const EdgeInsets.only(right: 4),
+                                    child: MouseRegion(
+                                      cursor: _dragPosition == null
+                                          ? SystemMouseCursors.grab
+                                          : SystemMouseCursors.grabbing,
+                                      child: Opacity(
+                                        opacity:
+                                            tab.id == _pressedTabId &&
+                                                _dragPosition != null
+                                            ? 0.28
+                                            : 1,
+                                        child: _SessionTab(
+                                          tab: tab,
+                                          session: session,
+                                          width: tabWidth,
+                                          active: tab.id == state.activeTabId,
+                                          canClose: tab.isMain
+                                              ? state.sessions.length > 1
+                                              : true,
+                                          onSelect: () => unawaited(
+                                            ref
+                                                .read(
+                                                  sessionControllerProvider
+                                                      .notifier,
+                                                )
+                                                .selectTab(tab.id),
+                                          ),
+                                          onClose: () => unawaited(
+                                            _closeTab(tab, session),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                            ],
+                          ),
                         ),
-                      ],
+                      ),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: _AddSessionButton(
+                    onPressed: () => _addSession(context),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (draggedTab != null &&
+              draggedSession != null &&
+              dragPosition != null)
+            Positioned(
+              left: dragPosition.dx - (_pointerOffset?.dx ?? 0),
+              top: 7,
+              child: IgnorePointer(
+                child: Opacity(
+                  key: ValueKey('drag-preview-${draggedTab.id}'),
+                  opacity: 0.82,
+                  child: Transform.scale(
+                    scale: 1.035,
+                    child: Material(
+                      color: Colors.transparent,
+                      elevation: 10,
+                      shadowColor: scheme.shadow.withValues(alpha: 0.4),
+                      borderRadius: BorderRadius.circular(10),
+                      child: _SessionTab(
+                        tab: draggedTab,
+                        session: draggedSession,
+                        width: tabWidth,
+                        active: true,
+                        canClose: draggedTab.isMain
+                            ? state.sessions.length > 1
+                            : true,
+                        onSelect: () {},
+                        onClose: () {},
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
         ],
       ),
     );
   }
 
-  GlobalKey _keyFor(String sessionId) => _tabKeys.putIfAbsent(
-    sessionId,
-    () => GlobalKey(debugLabel: 'session-tab-$sessionId'),
+  GlobalKey _keyFor(String tabId) => _tabKeys.putIfAbsent(
+    tabId,
+    () => GlobalKey(debugLabel: 'session-tab-$tabId'),
   );
 
-  void _ensureVisible(String sessionId) {
-    final key = _keyFor(sessionId);
+  void _ensureVisible(String tabId) {
+    final key = _keyFor(tabId);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final context = key.currentContext;
@@ -216,7 +408,6 @@ class _SessionTabsState extends ConsumerState<SessionTabs> {
 
 class _SessionTab extends ConsumerWidget {
   const _SessionTab({
-    super.key,
     required this.tab,
     required this.session,
     required this.width,
@@ -246,78 +437,71 @@ class _SessionTab extends ConsumerWidget {
     final title = tab.isMain
         ? session.displayName
         : '${session.displayName}/${tab.selectedSection.label}';
-    final tooltip = session.settings.showServerUrl
-        ? '$title\n${session.settings.normalizedServerUrl}'
-        : title;
-
-    return Tooltip(
-      message: tooltip,
-      waitDuration: const Duration(milliseconds: 600),
-      child: Listener(
-        onPointerDown: (event) {
-          if (event.buttons == kMiddleMouseButton && canClose) onClose();
-        },
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            onTap: onSelect,
-            mouseCursor: SystemMouseCursors.click,
-            borderRadius: BorderRadius.circular(10),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 140),
-              width: width,
-              height: 40,
-              padding: const EdgeInsets.fromLTRB(12, 0, 6, 0),
-              decoration: BoxDecoration(
+    return Listener(
+      onPointerDown: (event) {
+        if (event.buttons == kMiddleMouseButton && canClose) onClose();
+      },
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onSelect,
+          mouseCursor: SystemMouseCursors.click,
+          borderRadius: BorderRadius.circular(10),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 140),
+            width: width,
+            height: 40,
+            padding: const EdgeInsets.fromLTRB(12, 0, 6, 0),
+            decoration: BoxDecoration(
+              color: active
+                  ? Color.alphaBlend(
+                      scheme.primary.withValues(alpha: 0.10),
+                      scheme.surface,
+                    )
+                  : scheme.surfaceContainerLow.withValues(alpha: 0.3),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
                 color: active
-                    ? Color.alphaBlend(
-                        scheme.primary.withValues(alpha: 0.10),
-                        scheme.surface,
-                      )
-                    : scheme.surfaceContainerLow.withValues(alpha: 0.3),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: active
-                      ? scheme.primary.withValues(alpha: 0.45)
-                      : Colors.transparent,
-                ),
+                    ? scheme.primary.withValues(alpha: 0.45)
+                    : Colors.transparent,
               ),
-              child: Row(
-                children: [
-                  _SessionStatusDot(status: status),
-                  const SizedBox(width: 9),
-                  Expanded(
-                    child: Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: color,
-                        fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-                      ),
+            ),
+            child: Row(
+              children: [
+                _SessionStatusDot(status: status),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: color,
+                      fontWeight: active ? FontWeight.w600 : FontWeight.w500,
                     ),
                   ),
-                  if (canClose)
-                    Tooltip(
-                      message: tab.isMain ? 'Close session' : 'Close tab',
-                      child: InkResponse(
-                        onTap: onClose,
-                        mouseCursor: SystemMouseCursors.click,
-                        radius: 14,
-                        child: Padding(
-                          padding: const EdgeInsets.all(4),
-                          child: Icon(
-                            Icons.close_rounded,
-                            size: 16,
-                            color: scheme.onSurfaceVariant,
-                          ),
+                ),
+                if (canClose)
+                  Semantics(
+                    label: tab.isMain ? 'Close session' : 'Close tab',
+                    button: true,
+                    child: InkResponse(
+                      onTap: onClose,
+                      mouseCursor: SystemMouseCursors.click,
+                      radius: 14,
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: Icon(
+                          Icons.close_rounded,
+                          size: 16,
+                          color: scheme.onSurfaceVariant,
                         ),
                       ),
-                    )
-                  else
-                    const SizedBox(width: 4),
-                ],
-              ),
+                    ),
+                  )
+                else
+                  const SizedBox(width: 4),
+              ],
             ),
           ),
         ),
@@ -337,29 +521,26 @@ class _AddSessionButton extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.only(right: 4),
-      child: Tooltip(
-        message: 'New session (daemon)',
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            onTap: onPressed,
-            mouseCursor: SystemMouseCursors.click,
-            borderRadius: BorderRadius.circular(10),
-            child: Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: scheme.surfaceContainerLow.withValues(alpha: 0.3),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: scheme.outlineVariant.withValues(alpha: 0.45),
-                ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onPressed,
+          mouseCursor: SystemMouseCursors.click,
+          borderRadius: BorderRadius.circular(10),
+          child: Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainerLow.withValues(alpha: 0.3),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: scheme.outlineVariant.withValues(alpha: 0.45),
               ),
-              child: Icon(
-                Icons.add_rounded,
-                size: 20,
-                color: scheme.onSurfaceVariant,
-              ),
+            ),
+            child: Icon(
+              Icons.add_rounded,
+              size: 20,
+              color: scheme.onSurfaceVariant,
             ),
           ),
         ),
@@ -376,8 +557,8 @@ class _SessionStatusDot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = StatusPill.colorFor(context, status);
-    return Tooltip(
-      message: StatusPill.labelFor(status),
+    return Semantics(
+      label: StatusPill.labelFor(status),
       child: Container(
         width: 8,
         height: 8,
