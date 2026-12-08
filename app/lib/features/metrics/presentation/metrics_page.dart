@@ -76,9 +76,6 @@ class _MetricsPageState extends ConsumerState<MetricsPage> {
 
     return PageScaffold(
       title: 'Metrics',
-      subtitle: visibleLatest == null
-          ? settings.endpointLabel
-          : '${window.length}-sample window · ${settings.endpointLabel}',
       child: latest == null
           ? switch (live.status) {
               LiveStatus.error || LiveStatus.reconnecting => Column(
@@ -465,15 +462,6 @@ class _ChartCard extends StatelessWidget {
                   ),
                 ),
               ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              values.isEmpty
-                  ? 'No samples'
-                  : '${values.length} samples in window',
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
             ),
           ],
         ),

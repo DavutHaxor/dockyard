@@ -79,7 +79,7 @@ class _ProcessesPageState extends ConsumerState<ProcessesPage> {
     return PageScaffold(
       title: 'Processes',
       subtitle: _search.text.trim().isEmpty
-          ? '${live.processes.length} processes on ${settings.endpointLabel}'
+          ? '${live.processes.length} processes'
           : '${visibleProcesses.length} of ${live.processes.length} processes',
       actions: [
         IconButton(
