@@ -448,14 +448,6 @@ class _Brand extends StatelessWidget {
               letterSpacing: -0.3,
             ),
           ),
-          Text(
-            'Homelab console',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
         ],
       ),
     );
